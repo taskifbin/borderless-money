@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { Mic, MicOff } from "lucide-react";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
 function authHeaders(): Record<string,string>{
@@ -23,7 +24,22 @@ export function AiPlanPrompt({ onDraft }: { onDraft: (d: PlanDraft | null) => vo
   const [loading, setLoading] = useState(false);
   const [questions, setQuestions] = useState<any[]|null>(null);
   const [rejected, setRejected] = useState<string|null>(null);
+  const [listening, setListening] = useState(false);
   const isBn = typeof document !== "undefined" && document.documentElement.lang === "bn";
+
+  function startVoice(){
+    const SR: any = (window as any).webkitSpeechRecognition || (window as any).SpeechRecognition;
+    if(!SR){ setRejected("Voice not supported in this browser"); return; }
+    const rec = new SR();
+    rec.lang = isBn ? "bn-BD" : "en-US";
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    rec.onstart = () => setListening(true);
+    rec.onend = () => setListening(false);
+    rec.onerror = () => setListening(false);
+    rec.onresult = (e:any)=>{ const t=e.results[0][0].transcript; setPrompt(p=> (p? p+" " : "")+t); };
+    try{ rec.start(); }catch{}
+  }
 
   async function submit(text: string) {
     setLoading(true); setQuestions(null); setRejected(null);
@@ -50,13 +66,19 @@ export function AiPlanPrompt({ onDraft }: { onDraft: (d: PlanDraft | null) => vo
       <p className="mt-1 text-sm text-[#64748B]">
         Describe your monthly amount and priorities — in English or বাংলা. Our AI will draft the allocations, you confirm.
       </p>
-      <textarea
-        className="mt-3 w-full rounded-lg border border-[#DCE3EC] p-3 text-sm focus:border-[#0070E0] focus:ring-2 focus:ring-[#0070E0]/20 outline-none"
-        rows={4}
-        placeholder={'Example: "I send 50,000 taka. My son is in class 8, my mother has diabetes." / "আমি ৫০,০০০ টাকা পাঠাই, ছেলে অষ্টম শ্রেণিতে, মায়ের ডায়াবেটিস"'}
-        value={prompt}
-        onChange={(e) => setPrompt(e.target.value)}
-      />
+      <div className="relative mt-3">
+        <textarea
+          className="w-full rounded-lg border border-[#DCE3EC] p-3 pr-12 text-sm focus:border-[#0070E0] focus:ring-2 focus:ring-[#0070E0]/20 outline-none"
+          rows={4}
+          placeholder={'Example: "I send 50,000 taka. My son is in class 8, my mother has diabetes." / "আমি ৫০,০০০ টাকা পাঠাই, ছেলে অষ্টম শ্রেণিতে, মায়ের ডায়াবেটিস"'}
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+        />
+        <button type="button" onClick={startVoice} title={listening?"Listening…":"Voice input"} className={`absolute right-2 top-2 h-8 w-8 rounded-full border flex items-center justify-center ${listening?"bg-[#B42318] text-white border-[#B42318] animate-pulse":"bg-white border-[#DCE3EC] text-[#64748B] hover:text-[#0C2340]"}`}>
+          {listening? <MicOff size={14}/>: <Mic size={14}/>}
+        </button>
+      </div>
+      <p className="mt-1 text-xs text-[#94A3B8]">Voice-friendly: {isBn?"বাংলা বা ইংরেজিতে বলুন":"say amounts in English or বাংলা"} — tap mic</p>
       <div className="mt-3 flex items-center gap-2">
         <button
           onClick={() => submit(prompt)}

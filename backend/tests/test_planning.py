@@ -97,5 +97,114 @@ class TestOrchestratorPlanning(unittest.TestCase):
         self.assertTrue(state.get("planning_intent"))
 
 
+class TestBaselineGuardrails(unittest.TestCase):
+    def test_baseline_has_household_expenses(self):
+        from app.services.planning.default_planner import baseline_draft
+        d = baseline_draft("send 50000, whatever you think")
+        self.assertEqual(d["status"], "draft_ready")
+        names = [c["name_en"] for c in d["draft"]["categories"]]
+        self.assertIn("Household Expenses", names)
+        hh = next(c for c in d["draft"]["categories"] if c["name_en"] == "Household Expenses")
+        self.assertGreaterEqual(hh["percentage"], 30)
+        em = next(c for c in d["draft"]["categories"] if c["name_en"] == "Emergency Fund")
+        self.assertGreaterEqual(em["percentage"], 5)
+        # Construction 0% unless project reported -> should be absent
+        self.assertNotIn("Construction", names)
+        self.assertEqual(sum(c["percentage"] for c in d["draft"]["categories"]), 100)
+
+    def test_baseline_construction_zero_unless_project(self):
+        from app.services.planning.default_planner import baseline_draft
+        d1 = baseline_draft("send 50000 for family")
+        names1 = [c["name_en"] for c in d1["draft"]["categories"]]
+        self.assertNotIn("Construction", names1)
+        d2 = baseline_draft("send 50000 for house construction project")
+        names2 = [c["name_en"] for c in d2["draft"]["categories"]]
+        self.assertIn("Construction", names2)
+        self.assertGreaterEqual(next(c for c in d2["draft"]["categories"] if c["name_en"] == "Construction")["percentage"], 10)
+
+    def test_amounts_sum_exactly(self):
+        from app.services.planning.ai_planner import allocate_amounts
+        amts = allocate_amounts(Decimal("50000"), [35, 20, 15, 15, 15])
+        self.assertEqual(sum(amts), Decimal("50000.00"))
+        amts2 = allocate_amounts(Decimal("100"), [33, 33, 34])
+        self.assertEqual(sum(amts2), Decimal("100.00"))
+
+    def test_floors_enforced(self):
+        from app.services.planning.ai_planner import _enforce_floors
+        cats = [
+            {"name_en": "Household Expenses", "percentage": 10},
+            {"name_en": "Education", "percentage": 50},
+            {"name_en": "Medical", "percentage": 20},
+            {"name_en": "Emergency Fund", "percentage": 20},
+        ]
+        cats = _enforce_floors(cats)
+        hh = next(c for c in cats if c["name_en"] == "Household Expenses")
+        self.assertEqual(hh["percentage"], 30)
+        # donor Education should have been reduced
+        edu = next(c for c in cats if c["name_en"] == "Education")
+        self.assertEqual(edu["percentage"], 30)
+        with self.assertRaises(ValueError):
+            _enforce_floors([{"name_en": "Education", "percentage": 50}])
+
+    def test_integer_coercion_rejects_fraction(self):
+        from app.services.planning.ai_planner import _coerce_pcts
+        # 30.5 is not whole -> should raise
+        with self.assertRaises(ValueError):
+            _coerce_pcts([{"percentage": 30.5}, {"percentage": 69.5}])
+        # 30.0 as float whole is ok (round)
+        self.assertEqual(_coerce_pcts([{"percentage": 30.0}, {"percentage": 70.0}]), [30, 70])
+        # 30.7 should raise non-integer
+        with self.assertRaises(ValueError):
+            _coerce_pcts([{"percentage": 30.7}])
+
+
+class TestConsentHole(unittest.TestCase):
+    def test_attaching_recipient_resets_consent_and_hides_categories(self):
+        # Combined async test in single loop to avoid pool loop mismatch
+        import asyncio
+        from app.db.database import AsyncSessionLocal
+        from sqlalchemy import select
+        from app.models.user import User
+        from app.auth import create_access_token
+        from httpx import AsyncClient, ASGITransport
+        from app.main import app
+
+        async def _run():
+            async with AsyncSessionLocal() as db:
+                from app.services.planning.plan_manager import create_plan
+                from app.services.planning.consent_manager import attach_recipient
+                r = await db.execute(select(User).where(User.email == "admin@xpay.com"))
+                admin = r.scalars().first()
+                r2 = await db.execute(select(User).where(User.email == "user@xpay.com"))
+                user = r2.scalars().first()
+                # 1) Solo ACTIVE -> attach -> PENDING -> sender sees no categories
+                plan1 = await create_plan(db, corridor_id="uae_bd", sender_id=admin.id, recipient_id=None, recipient_email=None, monthly_expected_amount=40000, currency="BDT", categories=[{"name":"Household Expenses","allocated_percentage":40},{"name":"Education","allocated_percentage":20},{"name":"Medical","allocated_percentage":15},{"name":"Emergency Fund","allocated_percentage":15},{"name":"Long-term Savings","allocated_percentage":10}])
+                self.assertEqual(plan1.consent_status, "ACTIVE")
+                plan1 = await attach_recipient(db, plan1, user.id, user.email)
+                self.assertEqual(plan1.consent_status, "PENDING")
+                token = create_access_token({"sub": admin.email, "role": admin.role})
+                transport = ASGITransport(app=app)
+                async with AsyncClient(transport=transport, base_url="http://test") as client:
+                    res = await client.get(f"/api/planning/plans/{plan1.plan_id}", headers={"Authorization": f"Bearer {token}"})
+                    self.assertEqual(res.status_code, 200)
+                    j = res.json()
+                    self.assertEqual(j["consent_status"], "PENDING")
+                    self.assertNotIn("categories", j)
+                await db.delete(plan1)
+                await db.commit()
+                # 2) Direct shared PENDING -> sender cannot see categories
+                plan2 = await create_plan(db, corridor_id="uae_bd", sender_id=admin.id, recipient_id=user.id, recipient_email=user.email, monthly_expected_amount=30000, currency="BDT", categories=[{"name":"Household Expenses","allocated_percentage":40},{"name":"Education","allocated_percentage":20},{"name":"Medical","allocated_percentage":15},{"name":"Emergency Fund","allocated_percentage":15},{"name":"Savings","allocated_percentage":10}])
+                token_sender = create_access_token({"sub": admin.email, "role": admin.role})
+                transport2 = ASGITransport(app=app)
+                async with AsyncClient(transport=transport2, base_url="http://test") as client:
+                    res2 = await client.get(f"/api/planning/plans/{plan2.plan_id}", headers={"Authorization": f"Bearer {token_sender}"})
+                    self.assertEqual(res2.json()["consent_status"], "PENDING")
+                    self.assertNotIn("categories", res2.json())
+                await db.delete(plan2)
+                await db.commit()
+
+        asyncio.run(_run())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

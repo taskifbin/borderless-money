@@ -51,6 +51,24 @@ async def set_consent(
     return plan
 
 
+async def attach_recipient(db: AsyncSession, plan: FinancialPlan, recipient_user_id: int | None, recipient_email: str) -> FinancialPlan:
+    """Personal → shared transition. ALWAYS resets consent to PENDING."""
+    if plan.recipient_id is not None:
+        raise ValueError("Plan already has a recipient — not a personal plan")
+    if plan.consent_status != CONSENT_ACTIVE:
+        raise ValueError("Only ACTIVE personal plans can be shared")
+    # Solo -> shared
+    plan.recipient_id = recipient_user_id  # may be None for invite-email
+    plan.recipient_email = recipient_email.lower().strip()
+    plan.consent_status = CONSENT_PENDING  # load-bearing: sender loses categories until grant
+    log_user = recipient_user_id if recipient_user_id is not None else plan.sender_id
+    consent = PlanConsent(plan_id=plan.plan_id, user_id=log_user, role="RECIPIENT", action="INVITED")
+    db.add(consent)
+    await db.commit()
+    await db.refresh(plan)
+    return plan
+
+
 async def get_consent_history(db: AsyncSession, plan_id: str) -> list[PlanConsent]:
     result = await db.execute(select(PlanConsent).where(PlanConsent.plan_id == plan_id).order_by(PlanConsent.timestamp))
     return list(result.scalars().all())

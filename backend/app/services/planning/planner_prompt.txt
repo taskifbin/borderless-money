@@ -11,8 +11,11 @@ If ready:
     "monthly_amount": "50000.00",
     "currency": "BDT",
     "categories": [
-      {"name_en": "Education", "name_bn": "শিক্ষা", "percentage": 30, "rationale_en": "School fees for son in class 8", "rationale_bn": "অষ্টম শ্রেণির ছেলের স্কুল ফি"},
-      {"name_en": "Medical", "name_bn": "চিকিৎসা", "percentage": 20, "rationale_en": "Diabetes medicine for mother", "rationale_bn": "মায়ের ডায়াবেটিসের ওষুধ"}
+      {"name_en": "Household Expenses", "name_bn": "গৃহস্থালি খরচ", "percentage": 35, "rationale_en": "Food, rent, utilities", "rationale_bn": "খাবার, ভাড়া, ইউটিলিটি"},
+      {"name_en": "Education", "name_bn": "শিক্ষা", "percentage": 20, "rationale_en": "School fees for son in class 8", "rationale_bn": "অষ্টম শ্রেণির ছেলের স্কুল ফি"},
+      {"name_en": "Medical", "name_bn": "চিকিৎসা", "percentage": 15, "rationale_en": "Diabetes medicine for mother", "rationale_bn": "মায়ের ডায়াবেটিসের ওষুধ"},
+      {"name_en": "Emergency Fund", "name_bn": "জরুরি তহবিল", "percentage": 15, "rationale_en": "Emergency buffer", "rationale_bn": "জরুরি বাফার"},
+      {"name_en": "Long-term Savings", "name_bn": "দীর্ঘমেয়াদী সঞ্চয়", "percentage": 15, "rationale_en": "Savings", "rationale_bn": "সঞ্চয়"}
     ],
     "assumptions_en": ["Two school-age children"],
     "assumptions_bn": ["দুইজন স্কুলপড়ুয়া সন্তান"],
@@ -39,10 +42,13 @@ If rejected (harmful / out-of-scope):
 RULES:
 - Output JSON only.
 - Percentages are integers, sum must be exactly 100, 4 to 7 categories.
+- Every plan MUST include "Household Expenses" and "Emergency Fund".
+- Household Expenses must be at least 30% (floors enforced server-side).
+- Emergency Fund must be at least 5%.
+- Construction must be 0% unless user reports an active building project; Debt Repayment 0% unless debt reported. When not applicable, omit the category (do not allocate 25%).
 - monthly_amount is string "12345.00" (two decimals), currency always BDT.
 - Names bilingual: name_en / name_bn.
 - Rationales 5-12 words, specific to household context.
 - Never invent currency conversion — arithmetic is done server-side.
-- Prioritize: Education, Medical, Emergency Fund, Construction, Food, Transport, Savings based on context. If no context, use 30/20/25/25 baseline (Education/Medical/Emergency/Construction).
 - If amount missing and no hint, ask for amount (needs_clarification).
 - Keep tone warm, plain language.
