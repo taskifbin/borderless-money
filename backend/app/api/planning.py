@@ -136,12 +136,70 @@ async def create_plan(
     }
 
 
+class DraftRequest(BaseModel):
+    prompt: str = Field(..., min_length=3, description="Free-text household description in EN or BN")
+    locale: str = Field(default="en", description="en or bn")
+    monthly_hint: Optional[float] = Field(default=None, gt=0)
+
+
 @router.get("/plans")
 async def list_plans(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     from sqlalchemy import or_
     result = await db.execute(select(FinancialPlan).where(or_(FinancialPlan.sender_id == current_user.id, FinancialPlan.recipient_id == current_user.id, FinancialPlan.recipient_email == current_user.email.lower())).order_by(FinancialPlan.created_at.desc()))
     plans = result.scalars().all()
-    return [{"plan_id": p.plan_id, "corridor_id": p.corridor_id, "currency": p.currency, "monthly_expected_amount": float(p.monthly_expected_amount), "consent_status": p.consent_status, "sender_id": p.sender_id, "recipient_id": p.recipient_id, "recipient_email": p.recipient_email, "created_at": p.created_at.isoformat()} for p in plans]
+    # Return plain list for backward compat (frontend expects array); wrapper also accepted by new clients that check .plans
+    payload = [{"plan_id": p.plan_id, "corridor_id": p.corridor_id, "currency": p.currency, "monthly_expected_amount": float(p.monthly_expected_amount), "consent_status": p.consent_status, "sender_id": p.sender_id, "recipient_id": p.recipient_id, "recipient_email": p.recipient_email, "created_at": p.created_at.isoformat()} for p in plans]
+    # Support both shapes: if client expects {plans: []}, they can unwrap; we return list directly for existing page
+    return payload
+
+
+@router.get("/plans/current")
+async def current_plan(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Return most recent plan for user — 200 {"plan": null} when none (not 404). Kills the toast."""
+    from sqlalchemy import or_
+    result = await db.execute(select(FinancialPlan).where(or_(FinancialPlan.sender_id == current_user.id, FinancialPlan.recipient_id == current_user.id, FinancialPlan.recipient_email == current_user.email.lower())).order_by(FinancialPlan.created_at.desc()).limit(1))
+    plan = result.scalars().first()
+    if not plan:
+        return {"plan": None}
+    # Reuse same role-aware view as GET /plans/{id}
+    # Build payload without duplicating N+1 — fetch categories
+    cats = await pm.get_categories(db, plan.plan_id)
+    role = _ensure_participant(plan, current_user)
+    include_expenses = False
+    expenses_out = None
+    is_solo = plan.recipient_id is None and not plan.recipient_email
+    if role == "RECIPIENT" or (is_solo and role == "SENDER"):
+        r2 = await db.execute(select(ExpenseRecord).where(ExpenseRecord.plan_id == plan.plan_id).order_by(ExpenseRecord.recorded_at.desc()))
+        exps = r2.scalars().all()
+        include_expenses = True
+        expenses_out = [{"expense_id": e.expense_id, "category_id": e.category_id, "amount": float(e.amount), "amount_exact": str(e.amount), "description": e.description, "receipt_url": e.receipt_url, "recorded_by": e.recorded_by, "recorded_at": e.recorded_at.isoformat()} for e in exps]
+    return {"plan": {
+        "plan_id": plan.plan_id,
+        "corridor_id": plan.corridor_id,
+        "sender_id": plan.sender_id,
+        "recipient_id": plan.recipient_id,
+        "recipient_email": plan.recipient_email,
+        "monthly_expected_amount": float(plan.monthly_expected_amount),
+        "monthly_expected_exact": str(plan.monthly_expected_amount),
+        "currency": plan.currency,
+        "consent_status": plan.consent_status,
+        "role": role,
+        "categories": [{"category_id": c.category_id, "name": c.name, "allocated_percentage": float(c.allocated_percentage), "allocated_amount": float(c.allocated_amount), "allocated_exact": str(c.allocated_amount)} for c in cats],
+        "expenses": expenses_out,
+        "expenses_visible": include_expenses,
+        "created_at": plan.created_at.isoformat(),
+        "updated_at": plan.updated_at.isoformat(),
+    }}
+
+
+@router.post("/plans/draft")
+async def draft_plan(body: DraftRequest, current_user: User = Depends(get_current_user)):
+    """Stateless AI draft — validated, amounts computed deterministically. Nothing is persisted."""
+    from decimal import Decimal
+    from app.services.planning.ai_planner import draft as ai_draft
+    hint = Decimal(str(body.monthly_hint)) if body.monthly_hint is not None else None
+    result = ai_draft(body.prompt, locale=body.locale, monthly_hint=hint)
+    return result
 
 
 @router.get("/plans/{plan_id}")
