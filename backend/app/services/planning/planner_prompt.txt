@@ -39,6 +39,22 @@ If rejected (harmful / out-of-scope):
   "reason_bn": " ..."
 }
 
+If infeasible (fixed amounts + floors exceed 100%):
+{
+  "status": "infeasible",
+  "infeasible": {
+    "reason_en": "Mother's medical of 25,000 is 50% of your 50,000 monthly. After Household (30%) and Emergency (5%), only 15% remains for education and construction — not enough for 3 school-age children plus a house project.",
+    "reason_bn": "মায়ের চিকিৎসায় ২৫,০০০ টাকা আপনার ৫০,০০০ টাকার ৫০%। সংসার (৩০%) ও ইমার্জেন্সি (৫%) বাদ দিলে শিক্ষা ও নির্মাণের জন্য মাত্র ১৫% থাকে।",
+    "tradeoffs_en": [
+      "Option A: Reduce medical to 15,000 (30%) — treats core needs, defers non-urgent care",
+      "Option B: Keep medical at 25,000 — pause construction for 12 months, fund education at 15%",
+      "Option C: Send 65,000/month — the only path that funds all five categories at minimums"
+    ],
+    "tradeoffs_bn": ["...", "...", "..."],
+    "editable_draft": { /* best-effort 100% draft with fields flagged as tradeoff-adjusted, same shape as draft_ready draft */ }
+  }
+}
+
 RULES:
 - Output JSON only.
 - Percentages are integers, sum must be exactly 100, 4 to 7 categories.
@@ -46,6 +62,7 @@ RULES:
 - Household Expenses must be at least 30% (floors enforced server-side).
 - Emergency Fund must be at least 5%.
 - Construction must be 0% unless user reports an active building project; Debt Repayment 0% unless debt reported. When not applicable, omit the category (do not allocate 25%).
+- If the user names a fixed amount for a category (e.g., "25,000 for medical", "medical helps around 25000"), that becomes a hard constraint, not a percentage. The draft must reserve that exact amount. Compute the remaining amount, then split the remainder across the other categories. If the fixed amount exceeds 50% of monthly, set status: "infeasible" with tradeoffs (do not silently drop the category).
 - monthly_amount is string "12345.00" (two decimals), currency always BDT.
 - Names bilingual: name_en / name_bn.
 - Rationales 5-12 words, specific to household context.

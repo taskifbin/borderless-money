@@ -24,12 +24,14 @@ export function AiPlanPrompt({ onDraft }: { onDraft: (d: PlanDraft | null) => vo
   const [loading, setLoading] = useState(false);
   const [questions, setQuestions] = useState<any[]|null>(null);
   const [rejected, setRejected] = useState<string|null>(null);
+  const [error, setError] = useState<string|null>(null);
+  const [infeasible, setInfeasible] = useState<any|null>(null);
   const [listening, setListening] = useState(false);
   const isBn = typeof document !== "undefined" && document.documentElement.lang === "bn";
 
   function startVoice(){
     const SR: any = (window as any).webkitSpeechRecognition || (window as any).SpeechRecognition;
-    if(!SR){ setRejected("Voice not supported in this browser"); return; }
+    if(!SR){ setError("Voice not supported in this browser"); return; }
     const rec = new SR();
     rec.lang = isBn ? "bn-BD" : "en-US";
     rec.interimResults = false;
@@ -38,26 +40,42 @@ export function AiPlanPrompt({ onDraft }: { onDraft: (d: PlanDraft | null) => vo
     rec.onend = () => setListening(false);
     rec.onerror = () => setListening(false);
     rec.onresult = (e:any)=>{ const t=e.results[0][0].transcript; setPrompt(p=> (p? p+" " : "")+t); };
-    try{ rec.start(); }catch{}
+    try{ rec.start(); }catch(e:any){ setError(String(e)); }
   }
 
   async function submit(text: string) {
-    setLoading(true); setQuestions(null); setRejected(null);
+    if (!text.trim()) return;
+    setLoading(true);
+    setError(null);
+    setQuestions(null);
+    setRejected(null);
+    setInfeasible(null);
     try {
       const res = await fetch(`${API_BASE}/api/planning/plans/draft`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify({ prompt: text, locale: isBn ? "bn" : "en" }),
       });
+      if (!res.ok) {
+        const errBody = await res.json().catch(()=>({ detail: res.statusText }));
+        const detail = errBody.detail ?? errBody.msg ?? JSON.stringify(errBody);
+        const msg = Array.isArray(detail) ? detail.map((d:any)=> d.msg || d.detail || JSON.stringify(d)).join(", ") : String(detail);
+        throw new Error(msg);
+      }
       const data = await res.json();
       if (data.status === "needs_clarification") { setQuestions(data.questions); return; }
-      if (data.status === "rejected") { setRejected(isBn ? data.reason_bn : data.reason_en); return; }
-      if (data.status === "draft_ready") { onDraft(data.draft); return; }
-      // Fallback shape without status wrapper (default_planner)
-      if (data.draft) onDraft(data.draft);
-    } catch (e:any){
-      setRejected(e.message);
-    } finally { setLoading(false); }
+      if (data.status === "rejected") { setRejected(isBn ? (data.reason_bn ?? data.reason_en) : (data.reason_en ?? data.reason_bn)); return; }
+      if (data.status === "infeasible" && data.infeasible) { setInfeasible(data.infeasible); return; }
+      if (data.status === "draft_ready" && data.draft) { onDraft(data.draft); return; }
+      if (data.draft) { onDraft(data.draft); return; }
+      setError("The planner returned an unexpected response. Please try again.");
+    } catch (e: any) {
+      const msg = e?.message ?? "Network error";
+      setError(`Could not create a plan: ${msg}. Please try again or fill it in manually.`);
+      console.error("[planner] draft failed", e?.response ?? e);
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -83,8 +101,9 @@ export function AiPlanPrompt({ onDraft }: { onDraft: (d: PlanDraft | null) => vo
         <button
           onClick={() => submit(prompt)}
           disabled={!prompt.trim() || loading}
-          className="rounded-lg bg-[#0070E0] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 hover:bg-[#005FC2]"
+          className="rounded-lg bg-[#0070E0] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 hover:bg-[#005FC2] flex items-center gap-2"
         >
+          {loading && <span className="h-3 w-3 rounded-full border-2 border-white border-t-transparent animate-spin" />}
           {loading ? "Planning…" : "Create a draft plan"}
         </button>
         <button
@@ -94,6 +113,7 @@ export function AiPlanPrompt({ onDraft }: { onDraft: (d: PlanDraft | null) => vo
           Or fill it manually
         </button>
       </div>
+      {error && <div role="alert" className="mt-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-800 flex justify-between gap-2"><span>{error}</span><button onClick={() => setError(null)} className="ml-2 underline shrink-0">dismiss</button></div>}
       {questions?.length ? (
         <ul className="mt-4 space-y-2 text-sm text-[#0C2340] rounded-lg bg-[#FDF1E3] border border-[#B45309]/20 p-3">
           {questions.map((q:any) => (
@@ -110,6 +130,28 @@ export function AiPlanPrompt({ onDraft }: { onDraft: (d: PlanDraft | null) => vo
         </ul>
       ) : null}
       {rejected && <div className="mt-3 rounded-lg bg-[#FDECEA] border border-[#B42318]/20 p-3 text-sm text-[#B42318]">{rejected}</div>}
+      {infeasible && (
+        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
+          <h3 className="text-sm font-bold text-amber-900">{isBn ? infeasible.reason_bn : infeasible.reason_en}</h3>
+          <ul className="mt-3 space-y-2">
+            {(isBn ? infeasible.tradeoffs_bn : infeasible.tradeoffs_en)?.map((t:string,i:number)=>(
+              <li key={i}>
+                <button
+                  onClick={()=>{
+                    const ed = infeasible.editable_draft;
+                    if(ed) onDraft(ed);
+                    else setError(isBn ? "No editable draft" : "No editable draft");
+                  }}
+                  className="w-full text-left rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm hover:bg-amber-100 text-[#0C2340]"
+                >
+                  {t}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {infeasible.editable_draft && <p className="mt-2 text-xs text-amber-800">Click an option to pre-fill the draft with that tradeoff and jump to review.</p>}
+        </div>
+      )}
     </section>
   );
 }

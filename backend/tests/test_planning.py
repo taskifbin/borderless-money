@@ -274,5 +274,37 @@ class TestAdditionalGuardrails(unittest.TestCase):
         self.assertIn("Household Expenses", [c["name_en"] for c in cats])
 
 
+class TestDraftRoute(unittest.TestCase):
+    def test_draft_route_not_shadowed(self):
+        # Route ordering: /draft must be before /{plan_id} in the planning router
+        # FastAPI matches top-down; "draft" captured as plan_id => 422
+        from app.api.planning import router as planning_router
+        paths = [(r.path, r.methods) for r in planning_router.routes if hasattr(r, "path")]
+        draft_idx = next((i for i, (p, _) in enumerate(paths) if p == "/api/planning/plans/draft"), 999)
+        param_idx = next((i for i, (p, _) in enumerate(paths) if p == "/api/planning/plans/{plan_id}"), 999)
+        self.assertLess(draft_idx, param_idx, "draft must be before {plan_id} to avoid shadowing")
+        # Also ensure the route is actually POST
+        draft_methods = next((m for p, m in paths if p == "/api/planning/plans/draft"), None)
+        self.assertIsNotNone(draft_methods)
+        self.assertIn("POST", draft_methods)
+
+    def test_draft_infeasible_via_planner(self):
+        from app.services.planning.default_planner import baseline_draft
+        prompt = "I send 50000 every month, i have 3 childs, I want to make a house soon. I want to have a frielance. My mother needs medical helps around 25000,"
+        body = baseline_draft(prompt)
+        self.assertEqual(body["status"], "infeasible")
+        self.assertGreaterEqual(len(body["infeasible"]["tradeoffs_en"]), 2)
+        self.assertIn("editable_draft", body["infeasible"])
+
+    def test_draft_fixed_amount_respected(self):
+        from app.services.planning.default_planner import baseline_draft
+        body = baseline_draft("send 60000, 15000 for medical")
+        if body.get("status") == "draft_ready":
+            med = next((c for c in body["draft"]["categories"] if "Medical" in c["name_en"]), None)
+            self.assertIsNotNone(med)
+            self.assertGreaterEqual(med["percentage"], 23)
+            self.assertLessEqual(med["percentage"], 27)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

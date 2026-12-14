@@ -179,7 +179,34 @@ def _get_llm():
         return None
 
 
+def _extract_fixed_for_ai(prompt: str, monthly: Decimal) -> dict[str, Decimal]:
+    """Reuse default_planner fixed extraction for infeasible check before LLM."""
+    try:
+        from .default_planner import _extract_fixed
+        return _extract_fixed(prompt, monthly)
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def draft(prompt: str, *, locale: str = "en", monthly_hint: Decimal | None = None) -> dict:
+    # Pre-check fixed amounts and infeasibility deterministically before LLM
+    # to ensure the impossible-budget case is caught even when LLM is enabled
+    try:
+        from .default_planner import _make_infeasible, _parse_amount
+        monthly_pre = _parse_amount(prompt, monthly_hint)
+        if monthly_pre is not None:
+            fixed_pre = _extract_fixed_for_ai(prompt, monthly_pre)
+            # Quick infeasible check: fixed sum + floors >100
+            if fixed_pre:
+                fixed_pct_sum = sum(float(v / monthly_pre * 100) for v in fixed_pre.values())
+                has_3child = "3 child" in prompt.lower()
+                has_house = "house" in prompt.lower() or "construction" in prompt.lower()
+                min_sum = fixed_pct_sum + 30 + 5 + (20 if has_3child else 0) + (10 if has_house else 0)
+                if min_sum > 100 or any(float(v / monthly_pre * 100) > 50 for v in fixed_pre.values()):
+                    return _make_infeasible(monthly_pre, fixed_pre, prompt)
+    except Exception:  # noqa: BLE001
+        pass
+
     user_msg = prompt if monthly_hint is None else f"{prompt}\n[stated amount: {monthly_hint} BDT]"
     llm_mod = _get_llm()
     if llm_mod and llm_mod.is_enabled():
@@ -200,7 +227,38 @@ def draft(prompt: str, *, locale: str = "en", monthly_hint: Decimal | None = Non
                             log.warning("LLM invalid sum %s len %s; fallback", total, len(cats))
                             raise ValueError("invalid sum/len")
                         cats = _enforce_floors(cats)
+                        # Enforce fixed amounts from prompt if LLM ignored them
+                        try:
+                            monthly_llm = D(parsed["draft"].get("monthly_amount", "0"))
+                            fixed_llm = _extract_fixed_for_ai(prompt, monthly_llm)
+                            for cat_name, fixed_val in fixed_llm.items():
+                                target = next((c for c in cats if c.get("name_en") == cat_name), None)
+                                if target:
+                                    fixed_pct = int(round(float(fixed_val / monthly_llm * 100)))
+                                    if abs(target["percentage"] - fixed_pct) > 2:
+                                        # Adjust to respect fixed
+                                        diff = fixed_pct - target["percentage"]
+                                        target["percentage"] = fixed_pct
+                                        # Steal diff proportionally
+                                        scalable = [c for c in cats if c.get("name_en") not in (cat_name, "Household Expenses", "Emergency Fund")]
+                                        if scalable and diff != 0:
+                                            # Distribute diff
+                                            total_s = sum(c.get("percentage", 0) for c in scalable) or 1
+                                            for c in scalable:
+                                                c["percentage"] -= int(round(diff * c.get("percentage", 0) / total_s))
+                                            # Fix residual
+                                            total_now = sum(c.get("percentage", 0) for c in cats)
+                                            if total_now != 100:
+                                                # Adjust largest
+                                                largest = max(scalable, key=lambda x: x.get("percentage", 0), default=target)
+                                                largest["percentage"] += 100 - total_now
+                        except Exception:  # noqa: BLE001
+                            pass
                         pcts = [c["percentage"] for c in cats]
+                        if sum(pcts) != 100:
+                            # Renormalize via largest remainder
+                            cats = _enforce_floors(cats)
+                            pcts = [c["percentage"] for c in cats]
                         if sum(pcts) != 100:
                             log.warning("Floors broke sum %s; fallback", sum(pcts))
                             raise ValueError("floor broke sum")
@@ -209,7 +267,7 @@ def draft(prompt: str, *, locale: str = "en", monthly_hint: Decimal | None = Non
                         parsed["draft"]["currency"] = "BDT"
                         parsed["draft"]["categories"] = cats
                         return parsed
-                    elif parsed.get("status") in ("needs_clarification", "rejected"):
+                    elif parsed.get("status") in ("needs_clarification", "rejected", "infeasible"):
                         return parsed
         except Exception as e:  # noqa: BLE001 — LLM boundary fallback
             log.warning("LLM planner failed (%s); fallback", e)

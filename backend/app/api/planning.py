@@ -216,6 +216,69 @@ async def draft_plan(body: DraftRequest, current_user: User = Depends(get_curren
     return result
 
 
+@router.get("/plans/{plan_id}")
+async def get_plan(plan_id: str, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    plan = await _get_plan_or_404(plan_id, db)
+    role = _ensure_participant(plan, current_user)
+    is_solo = plan.recipient_id is None and not plan.recipient_email
+    # Surveillance guardrail: sender sees public_summary only until ACTIVE (shared)
+    if role == "SENDER" and plan.consent_status != "ACTIVE" and not is_solo:
+        return {
+            "plan_id": plan.plan_id,
+            "consent_status": plan.consent_status,
+            "role": role,
+            "sender_id": plan.sender_id,
+            "recipient_id": plan.recipient_id,
+            "recipient_email": plan.recipient_email,
+            "created_at": plan.created_at.isoformat(),
+            "updated_at": plan.updated_at.isoformat(),
+            # no categories, no expenses
+        }
+    cats = await pm.get_categories(db, plan.plan_id)
+
+    # Expense visibility: recipient full, sender only aggregates when ACTIVE, solo sender sees own expenses
+    include_expenses = False
+    expenses_out = []
+    if role == "RECIPIENT":
+        result = await db.execute(select(ExpenseRecord).where(ExpenseRecord.plan_id == plan_id).order_by(ExpenseRecord.recorded_at.desc()))
+        exps = result.scalars().all()
+        include_expenses = True
+        expenses_out = [{"expense_id": e.expense_id, "category_id": e.category_id, "amount": float(e.amount), "amount_exact": str(e.amount), "description": e.description, "receipt_url": e.receipt_url, "recorded_by": e.recorded_by, "recorded_at": e.recorded_at.isoformat()} for e in exps]
+    elif is_solo and role == "SENDER":
+        # Solo budget — sender owns expenses
+        result = await db.execute(select(ExpenseRecord).where(ExpenseRecord.plan_id == plan_id).order_by(ExpenseRecord.recorded_at.desc()))
+        exps = result.scalars().all()
+        include_expenses = True
+        expenses_out = [{"expense_id": e.expense_id, "category_id": e.category_id, "amount": float(e.amount), "amount_exact": str(e.amount), "description": e.description, "receipt_url": e.receipt_url, "recorded_by": e.recorded_by, "recorded_at": e.recorded_at.isoformat()} for e in exps]
+    elif role == "SENDER" and plan.consent_status == "ACTIVE":
+        include_expenses = False
+    else:
+        include_expenses = False
+
+    # Low-balance alerts generated on read for freshness
+    try:
+        await ne.check_low_balance(db, plan.plan_id, currency=plan.currency)
+    except Exception:  # noqa: BLE001
+        pass
+
+    return {
+        "plan_id": plan.plan_id,
+        "corridor_id": plan.corridor_id,
+        "sender_id": plan.sender_id,
+        "recipient_id": plan.recipient_id,
+        "monthly_expected_amount": float(plan.monthly_expected_amount),
+        "monthly_expected_exact": str(plan.monthly_expected_amount),
+        "currency": plan.currency,
+        "consent_status": plan.consent_status,
+        "role": role,
+        "categories": [{"category_id": c.category_id, "name": c.name, "allocated_percentage": float(c.allocated_percentage), "allocated_amount": float(c.allocated_amount), "allocated_exact": str(c.allocated_amount)} for c in cats],
+        "expenses": expenses_out if include_expenses else None,
+        "expenses_visible": include_expenses,
+        "created_at": plan.created_at.isoformat(),
+        "updated_at": plan.updated_at.isoformat(),
+    }
+
+
 @router.put("/plans/{plan_id}/recipient")
 async def attach_recipient_endpoint(
     plan_id: str,
@@ -260,69 +323,6 @@ async def cancel_invite_endpoint(
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e))
     return {"plan_id": plan.plan_id, "consent_status": plan.consent_status}
-
-
-@router.get("/plans/{plan_id}")
-async def get_plan(plan_id: str, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    plan = await _get_plan_or_404(plan_id, db)
-    role = _ensure_participant(plan, current_user)
-    is_solo = plan.recipient_id is None and not plan.recipient_email
-    # Surveillance guardrail: sender sees public_summary only until ACTIVE (shared)
-    if role == "SENDER" and plan.consent_status != "ACTIVE" and not is_solo:
-        return {
-            "plan_id": plan.plan_id,
-            "consent_status": plan.consent_status,
-            "role": role,
-            "sender_id": plan.sender_id,
-            "recipient_id": plan.recipient_id,
-            "recipient_email": plan.recipient_email,
-            "created_at": plan.created_at.isoformat(),
-            "updated_at": plan.updated_at.isoformat(),
-            # no categories, no expenses
-        }
-    cats = await pm.get_categories(db, plan.plan_id)
-
-    # Expense visibility: recipient full, sender only aggregates when ACTIVE, solo sender sees own expenses
-    include_expenses = False
-    expenses_out = []
-    if role == "RECIPIENT":
-        result = await db.execute(select(ExpenseRecord).where(ExpenseRecord.plan_id == plan_id).order_by(ExpenseRecord.recorded_at.desc()))
-        exps = result.scalars().all()
-        include_expenses = True
-        expenses_out = [{"expense_id": e.expense_id, "category_id": e.category_id, "amount": float(e.amount), "amount_exact": str(e.amount), "description": e.description, "receipt_url": e.receipt_url, "recorded_by": e.recorded_by, "recorded_at": e.recorded_at.isoformat()} for e in exps]
-    elif is_solo and role == "SENDER":
-        # Solo budget — sender owns expenses
-        result = await db.execute(select(ExpenseRecord).where(ExpenseRecord.plan_id == plan_id).order_by(ExpenseRecord.recorded_at.desc()))
-        exps = result.scalars().all()
-        include_expenses = True
-        expenses_out = [{"expense_id": e.expense_id, "category_id": e.category_id, "amount": float(e.amount), "amount_exact": str(e.amount), "description": e.description, "receipt_url": e.receipt_url, "recorded_by": e.recorded_by, "recorded_at": e.recorded_at.isoformat()} for e in exps]
-    elif role == "SENDER" and plan.consent_status == "ACTIVE":
-        include_expenses = False
-    else:
-        include_expenses = False
-
-    # Low-balance alerts generated on read for freshness
-    try:
-        await ne.check_low_balance(db, plan.plan_id, currency=plan.currency)
-    except Exception:
-        pass
-
-    return {
-        "plan_id": plan.plan_id,
-        "corridor_id": plan.corridor_id,
-        "sender_id": plan.sender_id,
-        "recipient_id": plan.recipient_id,
-        "monthly_expected_amount": float(plan.monthly_expected_amount),
-        "monthly_expected_exact": str(plan.monthly_expected_amount),
-        "currency": plan.currency,
-        "consent_status": plan.consent_status,
-        "role": role,
-        "categories": [{"category_id": c.category_id, "name": c.name, "allocated_percentage": float(c.allocated_percentage), "allocated_amount": float(c.allocated_amount), "allocated_exact": str(c.allocated_amount)} for c in cats],
-        "expenses": expenses_out if include_expenses else None,
-        "expenses_visible": include_expenses,
-        "created_at": plan.created_at.isoformat(),
-        "updated_at": plan.updated_at.isoformat(),
-    }
 
 
 @router.put("/plans/{plan_id}/allocations")
