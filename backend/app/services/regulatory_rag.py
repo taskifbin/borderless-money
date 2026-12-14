@@ -373,6 +373,18 @@ def retrieve(query: str, k: int = TOP_K) -> dict:
                     {i: v for i, v in enumerate(qv) if v}, d["vector"])
             scored[d["id"]] = score
 
+        qdrant_used = False
+        neo4j_used = False
+        from app.services import data_platform
+
+        vector_hits = data_platform.search_vector_chunks(_lexical_embed(query), limit=k)
+        for hit in vector_hits:
+            payload = hit.get("payload") or {}
+            chunk_id = payload.get("id")
+            if chunk_id in scored:
+                scored[chunk_id] = max(scored[chunk_id], float(hit.get("score", 0.0)))
+                qdrant_used = True
+
         # Graph RAG bonus: traverse NetworkX graph for query entities
         graph = _get_graph()
         graph_cids = _graph_retrieve(query, graph, docs_by_id, top_k=k) if graph is not None else []
@@ -383,6 +395,16 @@ def retrieve(query: str, k: int = TOP_K) -> dict:
             else:
                 # If graph found a chunk not in vector top, give it a modest score
                 scored[cid] = scored.get(cid, 0) + 0.1
+
+        entity_keys = [
+            f"{kind}:{name.lower()}" for name, kind in _extract_entities(query)
+        ]
+        neo4j_hits = data_platform.search_graph_chunks(entity_keys, limit=k)
+        for hit in neo4j_hits:
+            chunk_id = hit.get("id")
+            if chunk_id in scored:
+                scored[chunk_id] += 0.15 * float(hit.get("score", 1.0))
+                neo4j_used = True
 
         # Sort by hybrid score
         ranked_ids = sorted(scored.items(), key=lambda x: x[1], reverse=True)
@@ -406,6 +428,10 @@ def retrieve(query: str, k: int = TOP_K) -> dict:
         engine_label = EMBEDDING_ENGINE
         if graph is not None and graph_cids:
             engine_label = f"{EMBEDDING_ENGINE}+graph"
+        if qdrant_used:
+            engine_label = f"qdrant-{engine_label}"
+        if neo4j_used:
+            engine_label = f"{engine_label}+neo4j"
         # If contextual embeddings were used, note it
         if any("contextual_text" in d for d in docs):
             engine_label = f"contextual-{engine_label}"

@@ -39,6 +39,21 @@ deferred: the demo is locked for submission. The delta is disclosed here
 instead of hidden; re-baseline + full number regeneration is the first task
 after submission.
 
+## Scheduled local data-platform sources (verified 2026-12-14)
+
+| Source | Extraction | Use and limits |
+| :--- | :--- | :--- |
+| [Open ER API](https://open.er-api.com/v6/latest/AED) | JSON API, scheduled every 15 minutes | Primary public mid-market reference per configured corridor; never a provider payout quote |
+| [ExchangeRate-API](https://api.exchangerate-api.com/v4/latest/AED) | Independent JSON API cross-check | Historical source comparison only; does not override the primary quote reference |
+| [Bangladesh Bank exchange-rate page](https://www.bb.org.bd/en/index.php/econdata/exchangerate) | HTML table extraction | Official USD/BDT reference; kept separate from AED/BDT and not substituted into route quotes |
+| Licensed partner feed | Authenticated admin push endpoint | Adapter only; no licensed exchange-house/MTO provider is connected |
+| Regulatory corpus | Local Markdown chunking and entity extraction | Informational excerpts, with original source citations retained |
+
+These observations are persisted in the local DuckDB/Parquet lakehouse and
+Neo4j graph. Regulatory chunks are indexed in Qdrant and linked in Neo4j. Public
+reference sources do not validate corridor-specific fees, payout availability,
+or real settlement.
+
 | Field | Status | Exact URLs a human must fill (interactive tools — automated fetch blocked) |
 | :--- | :--- | :--- |
 | Provider A rate+fee (Wise) | blocked — rate page shows mid-market only; fee behind the Send tool | https://wise.com/gb/currency-converter/aed-to-bdt-rate?amount=1000 |

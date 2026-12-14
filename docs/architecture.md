@@ -35,9 +35,8 @@ the whole design idea: **agency on top, determinism underneath.**
                               ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                   DATA & INTEGRATION LAYER                       │
-│  data/fx_rates.json (snapshot)  data/ofac_sample.json (local)    │
-│  data/recipients.json (mock bKash/Nagad registry)                │
-│  db/schema.sql (PostgreSQL)  ·  store.py (memory/SQLite demo)    │
+│  FX sources → DuckDB/Parquet · Neo4j graph · Qdrant vectors      │
+│  PostgreSQL app records · local corridor / regulatory fixtures   │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
@@ -80,21 +79,22 @@ Every rail, FX rate, fee, and last-mile rule lives in the corridor config
   exposed in `/api/routes/compare` alongside the winner, with FX `as_of`
   timestamps and a live Horizon reachability probe in `data_sources`.
 
-  ### Scheduled public FX reference feed
+  ### Scheduled multi-source FX and knowledge pipeline
 
-  The API starts a background task that fetches public mid-market rates for every
-  configured corridor at startup and every 15 minutes. Successful rates are
-  atomically written to `backend/data/fx_rates_live.json` by default; override
-  the location with `XPAY_FX_CACHE_PATH`. Docker Compose mounts a named volume
-  for this cache. If a fetch fails, the overview labels the last successful
-  persisted rate as stale; without one, it uses the corridor snapshot.
+  At startup and every 15 minutes, the API fetches the primary public FX JSON
+  feed, an independent JSON cross-check, and Bangladesh Bank's published USD/BDT
+  HTML table. The bank reference is kept as USD/BDT; it is not misrepresented as
+  an AED/BDT quote. Successful observations are written to DuckDB and exported
+  to Parquet, then upserted into Neo4j. The regulatory Markdown corpus is
+  sentence-chunked and indexed in Qdrant and Neo4j at startup.
 
   This feed updates the **reference mid-market rate only**. Per-provider route
   rates, fees, delivery estimates, and success rates remain corridor-config
   fixtures until a real partner feed is connected. The scheduled task runs once
   per API process, so multi-worker deployments should move scheduling to a
-  dedicated worker to avoid duplicate polling. Deployments with ephemeral
-  filesystems need a persistent volume configured at `XPAY_FX_CACHE_PATH`.
+  dedicated worker to avoid duplicate polling. The API falls back to local
+  retrieval when graph/vector services are unavailable; connector state and
+  historical source comparisons are exposed on `/api/analytics/*`.
 
 ### Incentive Engine (`services/incentive.py`)
 Pure, dependency-free, exactly testable — and computed in **exact Decimal**

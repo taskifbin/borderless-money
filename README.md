@@ -52,6 +52,7 @@ The live demo runs on Render’s free tier and may sleep after inactivity. It us
 - **Compliance-aware workflow** — OFAC-aware fuzzy screening (normalized Jaro + coverage) with `CLEAR` / `REVIEW` / `BLOCKED` outcomes, GNN risk scoring (experimental, synthetic), and plain-language explanations.
 - **Quote lifecycle and safety** — persisted `quote_id` + 60-minute expiry, confirmation binding, `Idempotency-Key` retries, and uncertain settlement reported as `RECONCILIATION_REQUIRED`, never as success.
 - **Regulatory retrieval** — cited passages from Bangladesh Bank, OFAC, and ISO 20022 excerpts are returned as `regulatory_basis` in every quote and execution response.
+- **Data engineering pipeline** — scheduled multi-source FX extraction (JSON APIs + Bangladesh Bank HTML), PostgreSQL/Neo4j/Qdrant/DuckDB-Parquet storage, MAD anomaly analysis, and a Recharts/graph dashboard on `/docs`.
 - **Bangla-capable frontend** — Next.js 14 + Tailwind, voice input, and the `/roi` operator ROI calculator.
 
 See [docs/api-contracts.md](docs/api-contracts.md) for request/response contracts and [REAL_VS_SIMULATED.md](REAL_VS_SIMULATED.md) for the implementation truth table.
@@ -108,7 +109,7 @@ Details, sequence diagram, and failure paths: [docs/architecture.md](docs/archit
 
 LLM outputs are schema-validated and cannot override financial calculations; see [docs/SECURITY_AND_RESPONSIBLE_AI.md](docs/SECURITY_AND_RESPONSIBLE_AI.md).
 
-**Regulatory RAG uses Contextual Embeddings, Semantic Chunking, and a NetworkX-based Graph RAG to traverse interconnected Bangladesh Bank circulars.**
+**Regulatory RAG uses semantic chunking and hybrid retrieval; the local Docker stack persists vectors in Qdrant and regulatory entity relationships in Neo4j, with in-process lexical/NetworkX fallbacks for lightweight runs.**
 
 ## Real vs simulated
 
@@ -122,7 +123,8 @@ Every simulated surface is labeled **Simulated** in the UI and API (`simulated: 
 | GNN risk scoring | Prototype model shipped (`ml/model.pt`) with published eval and ablation | Trained on synthetic data; deterministic stand-in is the default |
 | Stellar settlement | Deterministic simulated adapter, clearly labeled | Testnet path payment is a future milestone — requires funded issuer/distributor and trustlines |
 | bKash/Nagad payout | — | Mock recipient registry |
-| FX feeds, live bKash/Nagad APIs, licensed remittance integration | — | Future milestones, not claimed as working |
+| Public reference FX feeds | Scheduled JSON APIs and Bangladesh Bank HTML reference extraction | Not provider payout rates |
+| Live bKash/Nagad APIs, licensed remittance integration | — | Future milestones, not claimed as working |
 
 xPay is a research and hackathon prototype, not a licensed remittance provider.
 
@@ -144,13 +146,16 @@ See [docs/kpis.md](docs/kpis.md) for methodology and [docs/VALIDATION_REPORT.md]
 
 ## Quickstart
 
-**Docker (recommended, full stack — PostgreSQL + MCP + API + Web):**
+**Docker (full stack — PostgreSQL + Neo4j + Qdrant + MCP + API + Web):**
 ```bash
 docker compose up --build
 # db       → postgres:16-alpine on 5432 (healthcheck: pg_isready)
+# neo4j    → graph database on localhost:7474 / bolt 7687
+# qdrant   → vector database on localhost:6333
 # backend  → http://localhost:8000  (API docs at /docs) — runs `alembic upgrade head && python scripts/seed_db.py` on start
 # mcp-server → http://localhost:8001/mcp  (Streamable HTTP, read-only tools)
 # frontend → http://localhost:3000
+# FX history is stored in DuckDB and exported to Parquet on named volumes; view the pipeline dashboard on /docs
 # All financial math is exact Decimal before DB persistence — DB is storage only
 ```
 
@@ -253,7 +258,7 @@ Cross-cutting: `X-Request-ID` on every response, per-IP rate limiting on `/api/*
 │   ├── app/models/docs.py   # DocsConfig, TeamMember (live /docs, PostgreSQL)
 │   ├── app/api/docs.py      # GET /api/docs/* (public) + PUT/POST/DELETE (admin, require_admin)
 │   ├── alembic/ + alembic.ini # async migrations (001_init users, 002_docs)
-│   ├── app/services/        # incentive, routing_scorer, compliance, gnn_risk, intent_parser, money, quotes, store, stellar, horizon, regulatory_rag, llm, explainer, roi, metrics
+│   ├── app/services/        # incentive, routing_scorer, compliance, gnn_risk, intent_parser, data_platform, extractors, fx, regulatory_rag, money, quotes, store, stellar, horizon, llm, explainer, roi, metrics
 │   ├── config/corridors/    # uae_bd.json / ksa_bd.json / my_bd.json (pricing as data)
 │   ├── data/                # intent_eval.json, sanctions_eval.json, ofac_sample.json, fx_rates.json, recipients.json, rag_eval.json
 │   ├── rag/corpus/          # bb_* / iso20022_pacs008 / ofac_screening excerpts
@@ -270,7 +275,7 @@ Cross-cutting: `X-Request-ID` on every response, per-IP rate limiting on `/api/*
 │   ├── public/assets/xpay-logo.png + public/favicon.ico
 │   ├── package.json / next.config.js / tailwind.config.ts / tsconfig.json
 │   └── .env.local.example
-├── docs/                    # architecture, api-contracts, FINANCIAL_MODEL, kpis, VALIDATION_REPORT, PRODUCT_STRATEGY, business-validation, SECURITY_AND_RESPONSIBLE_AI, responsible-ai, one-pager, demo-script, competition-analysis, stellar-sensitivity, unit-economics, MCP_ARCHITECTURE.md (Architecture B), prompt_library.md (parse_remittance_intent), etc.
+├── docs/                    # architecture, data-platform, api-contracts, FINANCIAL_MODEL, kpis, VALIDATION_REPORT, PRODUCT_STRATEGY, business-validation, SECURITY_AND_RESPONSIBLE_AI, responsible-ai, one-pager, demo-script, competition-analysis, stellar-sensitivity, unit-economics, MCP_ARCHITECTURE.md (Architecture B), prompt_library.md (parse_remittance_intent), etc.
 ├── data/sources.md          # provenance for FX, routing, sanctions, RAG sources
 ├── deploy/render.yaml
 ├── reports/                 # load_test.txt, simulation_1000.json, review_volume.json

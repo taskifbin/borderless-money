@@ -13,8 +13,8 @@ against them.
   Exceeded → `429` with `{"error": {"code": "rate_limited", ...}}`.
 - **Optional API key:** set `XPAY_API_KEY` to require `X-API-Key`
   on the private endpoints (`/api/agent/*`, `/api/transactions/*`,
-  `/api/quotes/*`); unset = demo-open. `/api/health`, `/api/ready`,
-  `/api/routes/compare`, `/metrics` stay open (no private data behind them).
+  `/api/quotes/*`); unset = demo-open. Health, route comparison, metrics, and
+  read-only public analytics endpoints stay open (no user-private data behind them).
 - **Idempotency:** `POST /api/agent/execute` honors the `Idempotency-Key`
   header — retries return the ORIGINAL response with `idempotent_replay: true`.
 
@@ -33,6 +33,21 @@ source is unavailable, the response labels a persisted last-known rate as
 `public_api_stale_cache`; when no saved rate exists it uses the corridor
 snapshot. `channel_fees` still come from corridor fixtures unless a partner
 feed is connected—the scheduled public feed does not update provider prices.
+
+---
+
+## Data-platform analytics
+
+- `GET /api/analytics/data-platform` — status of Neo4j, Qdrant, and DuckDB/Parquet
+  connectors plus source and orchestration descriptions.
+- `GET /api/analytics/fx-history?corridor=uae_bd&limit=100` — persisted FX
+  observations and the primary-source MAD anomaly summary. `source` optionally
+  filters the observations.
+- `GET /api/analytics/graph?limit=100` — bounded Neo4j node/relationship view;
+  returns `503` if Neo4j is not configured.
+
+The analytics feed contains public reference data and corpus relationships only;
+it does not expose customer transfer records.
 
 ---
 

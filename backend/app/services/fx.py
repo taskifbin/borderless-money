@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from app.services import corridor as corridor_cfg
+from app.services.extractors import extract_bangladesh_bank_usd_bdt, extract_json_rate
 from app.services.money import D, quantize, to_number
 
 logger = logging.getLogger(__name__)
@@ -37,6 +38,7 @@ _LIVE_CACHE_FILE = Path(
     )
 )
 PUBLIC_FX_URL_TEMPLATE = "https://open.er-api.com/v6/latest/{source}"
+SECONDARY_FX_URL_TEMPLATE = "https://api.exchangerate-api.com/v4/latest/{source}"
 BANGLADESH_BANK_URL = "https://www.bb.org.bd/en/index.php/econdata/exchangerate"
 CACHE_TTL_SECONDS = 900  # 15 minutes
 _LIVE_CACHE_LOCK = threading.Lock()
@@ -205,6 +207,86 @@ def fetch_public_fx(
             "ok": False,
             "pair": f"{src}/{dst}",
             "source_url": url,
+            "error": f"{type(exc).__name__}: {exc}",
+            "fetched_at": _utc_now_iso(),
+        }
+
+
+def fetch_secondary_public_fx(
+    source: str = "AED",
+    dest: str = "BDT",
+    *,
+    timeout: int = 3,
+    opener: Optional[Callable] = None,
+) -> dict:
+    """Fetch an independent public JSON rate for cross-checking only."""
+    src = source.upper().strip()
+    dst = dest.upper().strip()
+    url = SECONDARY_FX_URL_TEMPLATE.format(source=src)
+    open_fn = opener or urllib.request.urlopen
+    try:
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "xPay-Remittance-Intelligence/0.2"},
+        )
+        with open_fn(req, timeout=timeout) as resp:
+            raw = resp.read()
+            if isinstance(raw, bytes):
+                raw = raw.decode("utf-8")
+            data = json.loads(raw)
+        rate = quantize(extract_json_rate(data, src, dst), dst)
+        return {
+            "ok": True,
+            "pair": f"{src}/{dst}",
+            "rate": to_number(rate),
+            "rate_exact": str(rate),
+            "source": "exchange_rate_api",
+            "source_url": url,
+            "provider_updated_utc": data.get("time_last_updated_utc") or data.get("date"),
+            "fetched_at": _utc_now_iso(),
+        }
+    except (OSError, ValueError, json.JSONDecodeError, ArithmeticError) as exc:
+        return {
+            "ok": False,
+            "pair": f"{src}/{dst}",
+            "source": "exchange_rate_api",
+            "source_url": url,
+            "error": f"{type(exc).__name__}: {exc}",
+            "fetched_at": _utc_now_iso(),
+        }
+
+
+def fetch_bangladesh_bank_reference(
+    *,
+    timeout: int = 5,
+    opener: Optional[Callable] = None,
+) -> dict:
+    """Scrape Bangladesh Bank's published USD/BDT cross-rate table."""
+    open_fn = opener or urllib.request.urlopen
+    try:
+        req = urllib.request.Request(
+            BANGLADESH_BANK_URL,
+            headers={"User-Agent": "xPay-Remittance-Intelligence/0.2"},
+        )
+        with open_fn(req, timeout=timeout) as resp:
+            raw = resp.read()
+            html = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else str(raw)
+        rate = quantize(extract_bangladesh_bank_usd_bdt(html), "BDT")
+        return {
+            "ok": True,
+            "pair": "USD/BDT",
+            "rate": to_number(rate),
+            "rate_exact": str(rate),
+            "source": "bangladesh_bank_html",
+            "source_url": BANGLADESH_BANK_URL,
+            "fetched_at": _utc_now_iso(),
+        }
+    except (OSError, ValueError, ArithmeticError) as exc:
+        return {
+            "ok": False,
+            "pair": "USD/BDT",
+            "source": "bangladesh_bank_html",
+            "source_url": BANGLADESH_BANK_URL,
             "error": f"{type(exc).__name__}: {exc}",
             "fetched_at": _utc_now_iso(),
         }

@@ -50,15 +50,15 @@ from app.api.planning import router as planning_router
 from app.api.savings import router as savings_router
 from app.db.database import get_db
 from app.models.user import User
-from app.services import compliance, fx, gnn_risk, horizon, intent_parser, llm, metrics, quotes, regulatory_rag, routing_scorer, settlement_adapter, store
+from app.services import compliance, data_platform, fx, gnn_risk, horizon, intent_parser, llm, metrics, quotes, regulatory_rag, routing_scorer, settlement_adapter, store
 from app.services import corridor as corridor_cfg
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     fx_refresh_task = asyncio.create_task(
-        fx.run_public_fx_scheduler(),
-        name="public-fx-refresh",
+        data_platform.run_scheduled_ingestion(),
+        name="xpay-data-ingestion",
     )
     try:
         yield
@@ -480,12 +480,18 @@ async def push_partner_fx_feed(
 ):
     """Admin-only partner auto-push ingestion for exchange houses without public APIs."""
     try:
-        return fx.ingest_partner_feed(
+        record = fx.ingest_partner_feed(
             corridor_code=payload.corridor,
             partner_name=payload.partner_name,
             mid_market_rate=payload.mid_market_rate,
             channel_overrides=[c.model_dump() for c in payload.channel_overrides],
         )
+        stores = await asyncio.to_thread(
+            data_platform.ingest_partner_observation,
+            payload.corridor,
+            record,
+        )
+        return {**record, "data_platform": stores}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -500,3 +506,55 @@ def search_knowledge_base(q: str = "remittance 2.5% cash incentive formal channe
 def metrics_endpoint():
     """Measured demo KPIs (computed once from the eval sets — not invented)."""
     return metrics.compute_metrics()
+
+
+@app.get("/api/analytics/data-platform", tags=["analytics"])
+def data_platform_status():
+    """Read-only connector health for the local data engineering demo."""
+    return {
+        "connectors": data_platform.status(),
+        "sources": [
+            "open_er_api",
+            "exchange_rate_api",
+            "bangladesh_bank_html",
+            "partner_auto_push",
+            "regulatory_markdown_corpus",
+        ],
+        "orchestration": {
+            "interval_seconds": fx.CACHE_TTL_SECONDS,
+            "steps": [
+                "fetch public FX JSON",
+                "cross-check secondary FX API",
+                "extract Bangladesh Bank HTML reference",
+                "persist DuckDB and Parquet",
+                "upsert Neo4j and Qdrant",
+                "calculate robust FX anomaly score",
+            ],
+        },
+    }
+
+
+@app.get("/api/analytics/fx-history", tags=["analytics"])
+def fx_history(
+    corridor: str = corridor_cfg.DEFAULT_CORRIDOR,
+    source: str | None = None,
+    limit: int = 100,
+):
+    try:
+        corridor_cfg.load_corridor(corridor)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    observations = data_platform.fx_history(corridor, limit=limit, source=source)
+    return {
+        "corridor": corridor,
+        "observations": observations,
+        "anomaly": data_platform.fx_anomaly_summary(corridor),
+    }
+
+
+@app.get("/api/analytics/graph", tags=["analytics"])
+def data_graph(limit: int = 100):
+    try:
+        return data_platform.graph_snapshot(limit=limit)
+    except data_platform.DataPlatformUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc))

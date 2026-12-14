@@ -17,6 +17,25 @@ services:
       timeout: 5s
       retries: 5
 
+  neo4j:
+    image: neo4j:5-community
+    container_name: xpay-neo4j
+    environment:
+      NEO4J_AUTH: none
+    ports:
+      - "127.0.0.1:7474:7474"
+      - "127.0.0.1:7687:7687"
+    volumes:
+      - neo4jdata:/data
+
+  qdrant:
+    image: qdrant/qdrant:v1.12.5
+    container_name: xpay-qdrant
+    ports:
+      - "127.0.0.1:6333:6333"
+    volumes:
+      - qdrantdata:/qdrant/storage
+
   backend:
     container_name: xpay-backend
     build: ./backend
@@ -25,6 +44,10 @@ services:
     environment:
       - XPAY_CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,https://borderless-money-web.onrender.com
       - XPAY_FX_CACHE_PATH=/var/lib/xpay/fx_rates_live.json
+      - XPAY_NEO4J_HTTP_URL=http://neo4j:7474/db/neo4j/tx/commit
+      - XPAY_QDRANT_URL=http://qdrant:6333
+      - XPAY_DUCKDB_PATH=/var/lib/xpay/warehouse/xpay.duckdb
+      - XPAY_PARQUET_PATH=/var/lib/xpay/lake/fx_observations.parquet
       - DATABASE_URL=postgresql+asyncpg://postgres:postgres@db:5432/xpay
       - MCP_SERVER_URL=http://xpay-mcp-server:8001
       # Optional bounded-LLM assist (off unless a key is provided):
@@ -35,8 +58,14 @@ services:
         condition: service_healthy
       mcp-server:
         condition: service_started
+      neo4j:
+        condition: service_started
+      qdrant:
+        condition: service_started
     volumes:
       - fxdata:/var/lib/xpay
+      - lakehouse:/var/lib/xpay/warehouse
+      - parquet:/var/lib/xpay/lake
     # Run migrations + seed users + live docs then start server (DB is storage only, math stays Decimal)
     command: sh -c "alembic upgrade head && python scripts/seed_db.py && python scripts/seed_docs.py && uvicorn app.main:app --host 0.0.0.0 --port 8000"
 
@@ -50,6 +79,7 @@ services:
       - "3000:3000"
     command: sh -c "npm install --no-audit --no-fund && npm run build && npm run start"
     environment:
+      - NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
       - NEXT_PUBLIC_API_BASE=http://localhost:8000
     depends_on:
       - backend
@@ -74,3 +104,7 @@ services:
 volumes:
   pgdata:
   fxdata:
+  neo4jdata:
+  qdrantdata:
+  lakehouse:
+  parquet:

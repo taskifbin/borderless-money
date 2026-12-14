@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useRef } from "react";
 import BrandMark from "@/components/BrandMark";
+import DataPlatformDashboard from "@/components/DataPlatformDashboard";
 import { useAuth } from "@/context/AuthContext";
 import {
   Shield,
@@ -604,6 +605,8 @@ export default function DocsPage() {
               </div>
             </div>
           </section>
+
+          <DataPlatformDashboard />
 
           {/* Section 2 — Team */}
           <section id="team" className="bg-white border border-[#DCE3EC] rounded-xl p-6 sm:p-8 scroll-mt-24">
