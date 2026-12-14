@@ -12,7 +12,12 @@ All monetary values are handled with exact `Decimal` via `app.services.money`.
 """
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
+import os
+import tempfile
+import threading
 import time
 import urllib.request
 from datetime import datetime, timezone
@@ -23,10 +28,18 @@ from typing import Callable, Optional
 from app.services import corridor as corridor_cfg
 from app.services.money import D, quantize, to_number
 
+logger = logging.getLogger(__name__)
 _DATA_FILE = Path(__file__).resolve().parents[2] / "data" / "fx_rates.json"
+_LIVE_CACHE_FILE = Path(
+    os.environ.get(
+        "XPAY_FX_CACHE_PATH",
+        str(Path(__file__).resolve().parents[2] / "data" / "fx_rates_live.json"),
+    )
+)
 PUBLIC_FX_URL_TEMPLATE = "https://open.er-api.com/v6/latest/{source}"
 BANGLADESH_BANK_URL = "https://www.bb.org.bd/en/index.php/econdata/exchangerate"
 CACHE_TTL_SECONDS = 900  # 15 minutes
+_LIVE_CACHE_LOCK = threading.Lock()
 
 
 def _load() -> dict:
@@ -40,6 +53,68 @@ def _load() -> dict:
 _SNAPSHOT = _load()
 _PUBLIC_CACHE: dict[str, tuple[float, dict]] = {}
 _PARTNER_FEEDS: dict[str, dict] = {}
+_LAST_PUBLIC_RATES = {}
+
+
+def _load_persisted_rates(path: Path | None = None) -> dict[str, dict]:
+    cache_path = path or _LIVE_CACHE_FILE
+    try:
+        with cache_path.open("r", encoding="utf-8") as cache_file:
+            data = json.load(cache_file)
+    except FileNotFoundError:
+        return {}
+    except (OSError, json.JSONDecodeError) as exc:
+        logger.warning("Unable to read persisted FX cache at %s: %s", cache_path, exc)
+        return {}
+
+    rates = data.get("rates") if isinstance(data, dict) else None
+    if not isinstance(rates, dict):
+        logger.warning("Persisted FX cache at %s has an invalid shape", cache_path)
+        return {}
+
+    valid_rates: dict[str, dict] = {}
+    for pair_key, payload in rates.items():
+        if not isinstance(pair_key, str) or not isinstance(payload, dict) or payload.get("ok") is not True:
+            continue
+        try:
+            rate = D(payload["rate_exact"])
+        except (KeyError, TypeError, ValueError, ArithmeticError):
+            logger.warning("Ignoring invalid persisted FX rate for %s", pair_key)
+            continue
+        if rate <= 0 or not isinstance(payload.get("fetched_at"), str):
+            logger.warning("Ignoring invalid persisted FX rate for %s", pair_key)
+            continue
+        valid_rates[pair_key] = payload
+    return valid_rates
+
+
+_LAST_PUBLIC_RATES.update(_load_persisted_rates())
+
+
+def _persist_public_rate(pair_key: str, payload: dict, path: Path | None = None) -> None:
+    cache_path = path or _LIVE_CACHE_FILE
+    with _LIVE_CACHE_LOCK:
+        rates = _load_persisted_rates(cache_path)
+        rates[pair_key] = payload
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        temp_path: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=cache_path.parent,
+                prefix=f"{cache_path.name}.",
+                suffix=".tmp",
+                delete=False,
+            ) as cache_file:
+                temp_path = Path(cache_file.name)
+                json.dump({"rates": rates}, cache_file, separators=(",", ":"))
+                cache_file.flush()
+                os.fsync(cache_file.fileno())
+            os.replace(temp_path, cache_path)
+        finally:
+            if temp_path is not None:
+                temp_path.unlink(missing_ok=True)
 
 
 def get_mid_market(source: str = "AED", dest: str = "BDT") -> float:
@@ -119,6 +194,11 @@ def fetch_public_fx(
         }
         if opener is None:
             _PUBLIC_CACHE[pair_key] = (now, payload)
+            _LAST_PUBLIC_RATES[pair_key] = payload
+            try:
+                _persist_public_rate(pair_key, payload)
+            except OSError:
+                logger.exception("Unable to persist live FX rate for %s", pair_key)
         return payload
     except Exception as exc:  # noqa: BLE001 — graceful fallback required
         return {
@@ -181,6 +261,52 @@ def clear_fx_caches() -> None:
     """Test helper to reset in-memory FX caches."""
     _PUBLIC_CACHE.clear()
     _PARTNER_FEEDS.clear()
+    _LAST_PUBLIC_RATES.clear()
+
+
+async def refresh_public_fx_once() -> dict[str, dict]:
+    """Fetch and cache the public reference rate for every configured corridor."""
+    refreshed: dict[str, dict] = {}
+    for corridor_code in corridor_cfg.available_corridors():
+        try:
+            cfg = corridor_cfg.load_corridor(corridor_code)
+            result = await asyncio.to_thread(
+                fetch_public_fx,
+                cfg["source_currency"],
+                cfg["dest_currency"],
+                force_refresh=True,
+            )
+        except Exception:
+            logger.exception("Scheduled FX refresh failed for corridor %s", corridor_code)
+            continue
+
+        refreshed[corridor_code] = result
+        if result.get("ok"):
+            logger.info(
+                "Scheduled FX refresh succeeded: corridor=%s pair=%s rate=%s",
+                corridor_code,
+                result.get("pair"),
+                result.get("rate_exact"),
+            )
+        else:
+            logger.warning(
+                "Scheduled FX refresh failed: corridor=%s error=%s",
+                corridor_code,
+                result.get("error", "unknown error"),
+            )
+    return refreshed
+
+
+async def run_public_fx_scheduler(interval_seconds: int = CACHE_TTL_SECONDS) -> None:
+    """Refresh immediately, then repeat at the configured interval until cancelled."""
+    if interval_seconds <= 0:
+        raise ValueError("FX refresh interval must be positive")
+    while True:
+        try:
+            await refresh_public_fx_once()
+        except Exception:
+            logger.exception("Scheduled public FX refresh failed unexpectedly")
+        await asyncio.sleep(interval_seconds)
 
 
 def _extract_channel_fees(cfg: dict) -> list[dict]:
@@ -253,6 +379,12 @@ def get_fx_overview(
         source_mode = "public_api_live"
         source_label = f"Public API ({public['source_url']})"
         as_of = public["fetched_at"]
+    elif f"{src_ccy}_{dest_ccy}" in _LAST_PUBLIC_RATES:
+        last_public = _LAST_PUBLIC_RATES[f"{src_ccy}_{dest_ccy}"]
+        active_rate = D(last_public["rate_exact"])
+        source_mode = "public_api_stale_cache"
+        source_label = f"Last successful public API rate ({last_public['source_url']})"
+        as_of = last_public["fetched_at"]
     else:
         active_rate = snapshot_rate
         source_mode = "corridor_snapshot_fallback"
@@ -273,6 +405,7 @@ def get_fx_overview(
         "source_mode": source_mode,
         "source_label": source_label,
         "as_of": as_of,
+        "last_successful_public_feed": _LAST_PUBLIC_RATES.get(f"{src_ccy}_{dest_ccy}"),
         "bangladesh_bank_reference": {
             "incentive_rate": to_number(incentive_rate),
             "incentive_rate_exact": str(incentive_rate),

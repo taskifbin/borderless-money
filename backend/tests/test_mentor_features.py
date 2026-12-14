@@ -13,6 +13,7 @@ import tempfile
 import unittest
 from decimal import Decimal
 from pathlib import Path
+from unittest.mock import patch
 
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
@@ -113,6 +114,74 @@ class TestFxDataIngestion(unittest.TestCase):
         self.assertEqual(overview["source_mode"], "partner_auto_push")
         self.assertEqual(overview["mid_market_exact"], "33.42")
         self.assertEqual(overview["channel_fees"][0]["channel"], "Al Ansari → bKash")
+
+    def test_persisted_public_rate_is_used_when_live_source_fails(self):
+        fx._LAST_PUBLIC_RATES["AED_BDT"] = {
+            "ok": True,
+            "pair": "AED/BDT",
+            "rate": 33.78,
+            "rate_exact": "33.78",
+            "source_url": "https://open.er-api.com/v6/latest/AED",
+            "fetched_at": "2026-12-13T00:00:00Z",
+        }
+
+        def failing_open(req, timeout=3):
+            raise OSError("network offline")
+
+        overview = fx.get_fx_overview("uae_bd", opener=failing_open)
+        self.assertEqual(overview["source_mode"], "public_api_stale_cache")
+        self.assertEqual(overview["mid_market_exact"], "33.78")
+        self.assertEqual(overview["as_of"], "2026-12-13T00:00:00Z")
+
+    def test_persisted_public_rate_round_trips(self):
+        payload = {
+            "ok": True,
+            "pair": "AED/BDT",
+            "rate": 33.78,
+            "rate_exact": "33.78",
+            "source_url": "https://open.er-api.com/v6/latest/AED",
+            "fetched_at": "2026-12-13T00:00:00Z",
+        }
+        with tempfile.TemporaryDirectory() as temp_dir:
+            cache_path = Path(temp_dir) / "fx_rates_live.json"
+            fx._persist_public_rate("AED_BDT", payload, path=cache_path)
+            self.assertEqual(fx._load_persisted_rates(cache_path), {"AED_BDT": payload})
+
+
+class TestScheduledFxRefresh(unittest.TestCase):
+    def test_refresh_once_fetches_every_configured_corridor(self):
+        with patch.object(
+            fx,
+            "fetch_public_fx",
+            return_value={"ok": True, "pair": "AED/BDT", "rate_exact": "33.78"},
+        ) as fetch:
+            results = asyncio.run(fx.refresh_public_fx_once())
+
+        corridors = fx.corridor_cfg.available_corridors()
+        self.assertEqual(set(results), set(corridors))
+        self.assertEqual(fetch.call_count, len(corridors))
+        self.assertTrue(all(call.kwargs["force_refresh"] for call in fetch.call_args_list))
+
+    def test_scheduler_repeats_until_cancelled(self):
+        async def run_scheduler():
+            calls = 0
+            two_refreshes = asyncio.Event()
+
+            async def refresh_once():
+                nonlocal calls
+                calls += 1
+                if calls >= 2:
+                    two_refreshes.set()
+
+            with patch.object(fx, "refresh_public_fx_once", new=refresh_once):
+                task = asyncio.create_task(fx.run_public_fx_scheduler(interval_seconds=0.01))
+                await asyncio.wait_for(two_refreshes.wait(), timeout=1)
+                task.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+            return calls
+
+        self.assertGreaterEqual(asyncio.run(run_scheduler()), 2)
 
 
 class TestSavingsDpsEngine(unittest.TestCase):

@@ -30,7 +30,7 @@ the whole design idea: **agency on top, determinism underneath.**
 │  🛡️ gnn_risk.py         PyTorch Geometric GCN + stand-in infer   │
 │  ⚖️ compliance.py        OFAC fuzzy matching, ISO 20022 mapping  │
 │  💱 incentive.py        True Net Receive + 2.5% BD incentive     │
-│  ⛓️ stellar.py          Simulated settlement (clearly labeled)   │
+│  ⛓️ settlement_adapter  Provider boundary → simulated adapter   │
 └─────────────────────────────────────────────────────────────────┘
                               ▼
 ┌─────────────────────────────────────────────────────────────────┐
@@ -50,7 +50,7 @@ A LangGraph `StateGraph` over a typed `AgentState`:
 | `parse_intent` | `intent_parser.parse_intent` | `parsed_intent` |
 | `score_routes` | `routing_scorer.score_routes` | `routes` (ranked, True Net Receive) |
 | `check_compliance` | `gnn_risk.pre_settlement_check` + `compliance.screen_transaction` | `risk`, `compliance`, `decision` |
-| `execute` *(gated)* | `stellar.execute_path_payment` + `store` + `compliance.to_pacs_008` | `execution`, `transaction` |
+| `execute` *(gated)* | `settlement_adapter` + `store` + `compliance.to_pacs_008` | `execution`, `transaction` |
 | `explain_decision` | — (composes from state) | `explanation_log` |
 
 **Gate rule** — `execute` runs only when: mode is `execute` AND decision is `CLEAR`.
@@ -79,6 +79,22 @@ Every rail, FX rate, fee, and last-mile rule lives in the corridor config
   **reliability-adjusted net (true net × success rate — failures modeled as total loss, an honest demo limit)**; a naive cheapest-fee baseline is
   exposed in `/api/routes/compare` alongside the winner, with FX `as_of`
   timestamps and a live Horizon reachability probe in `data_sources`.
+
+  ### Scheduled public FX reference feed
+
+  The API starts a background task that fetches public mid-market rates for every
+  configured corridor at startup and every 15 minutes. Successful rates are
+  atomically written to `backend/data/fx_rates_live.json` by default; override
+  the location with `XPAY_FX_CACHE_PATH`. Docker Compose mounts a named volume
+  for this cache. If a fetch fails, the overview labels the last successful
+  persisted rate as stale; without one, it uses the corridor snapshot.
+
+  This feed updates the **reference mid-market rate only**. Per-provider route
+  rates, fees, delivery estimates, and success rates remain corridor-config
+  fixtures until a real partner feed is connected. The scheduled task runs once
+  per API process, so multi-worker deployments should move scheduling to a
+  dedicated worker to avoid duplicate polling. Deployments with ephemeral
+  filesystems need a persistent volume configured at `XPAY_FX_CACHE_PATH`.
 
 ### Incentive Engine (`services/incentive.py`)
 Pure, dependency-free, exactly testable — and computed in **exact Decimal**
@@ -118,6 +134,14 @@ removed — see [REAL_VS_SIMULATED.md](../REAL_VS_SIMULATED.md)). Returns a clea
 result; the demo harness may inject `outcome=TIMEOUT|FAILED` to exercise the
 uncertain-settlement path, which is NEVER reported as success: the transaction
 becomes `RECONCILIATION_REQUIRED` with no hash. `network` is always explicit.
+
+`services/settlement_adapter.py` is the execution boundary. The default mode is
+`XPAY_SETTLEMENT_MODE=simulated`. Setting it to `provider` currently fails
+closed before quote consumption because no licensed provider adapter is
+connected; it never falls back to a simulated success. `/api/health` reports
+the mode and whether live transfers are enabled. A provider adapter still
+requires partner-specific integration, sandbox certification, and operational
+controls before it can be enabled.
 
 ## Data Flow — Happy Path (sequence)
 

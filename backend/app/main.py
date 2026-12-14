@@ -25,12 +25,14 @@ Cross-cutting: X-Request-ID on every response, per-IP rate limiting on /api/*,
 optional API-key enforcement (XPAY_API_KEY), structured errors, RBAC via JWT.
 Deterministic math: exact Decimal before DB persistence — DB is storage only.
 """
+import asyncio
 import os
 import time
 import uuid
 from collections import defaultdict
+from contextlib import asynccontextmanager
 from datetime import timedelta
-from typing import Literal, Optional
+from typing import AsyncIterator, Literal, Optional
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -48,13 +50,31 @@ from app.api.planning import router as planning_router
 from app.api.savings import router as savings_router
 from app.db.database import get_db
 from app.models.user import User
-from app.services import compliance, fx, gnn_risk, horizon, intent_parser, llm, metrics, quotes, regulatory_rag, routing_scorer, store
+from app.services import compliance, fx, gnn_risk, horizon, intent_parser, llm, metrics, quotes, regulatory_rag, routing_scorer, settlement_adapter, store
 from app.services import corridor as corridor_cfg
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    fx_refresh_task = asyncio.create_task(
+        fx.run_public_fx_scheduler(),
+        name="public-fx-refresh",
+    )
+    try:
+        yield
+    finally:
+        fx_refresh_task.cancel()
+        try:
+            await fx_refresh_task
+        except asyncio.CancelledError:
+            pass
+
 
 app = FastAPI(
     title="xPay API",
     description="Remittance intelligence that maximizes the money that actually arrives. UAE (AED) → Bangladesh (BDT).",
     version="0.2.0",
+    lifespan=lifespan,
 )
 # Live /docs module (YC pitch + whitepaper + dashboard) — PostgreSQL source of truth
 app.include_router(docs_router)
@@ -285,6 +305,7 @@ def health():
         "status": "ok",
         "corridor": config.CORRIDOR,
         "corridors_available": corridor_cfg.available_corridors(),
+        "settlement": settlement_adapter.health_status(),
         "engines": {**_engine_flags(), "llm_fallback": llm.is_enabled()},
     }
 

@@ -5,12 +5,14 @@ these target the edge cases and invariants that make net-receive numbers
 trustworthy — missing data, expiry, binding, rounding boundaries, ranking.
 """
 import random
+import os
 import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
+from unittest.mock import patch
 
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
@@ -312,6 +314,30 @@ class TestExecuteBindingSafety(unittest.TestCase):
         self.assertIsNone(state["error"])
         self.assertEqual(state["transaction"]["quote_binding"], "fresh_unbound_demo")
         self.assertTrue(state["transaction"]["quote_id"])
+
+    def test_provider_mode_fails_closed_without_consuming_quote(self):
+        q = self._quote()
+        with patch.dict(os.environ, {"XPAY_SETTLEMENT_MODE": "provider"}):
+            refused = orchestrator.run(
+                "execute",
+                text=TEXT,
+                bound_quote_id=q["quote_id"],
+                confirmed=True,
+                amount=1000,
+            )
+        self.assertEqual(refused["error"], "settlement_provider_not_configured")
+        self.assertIsNone(refused["transaction"])
+
+        with patch.dict(os.environ, {"XPAY_SETTLEMENT_MODE": "simulated"}):
+            simulated = orchestrator.run(
+                "execute",
+                text=TEXT,
+                bound_quote_id=q["quote_id"],
+                confirmed=True,
+                amount=1000,
+            )
+        self.assertIsNone(simulated["error"])
+        self.assertEqual(simulated["execution"]["network"], "SIMULATED")
 
     def test_uncertain_settlement_never_reports_success(self):
         state = orchestrator.run("execute", text=TEXT, settlement_outcome="TIMEOUT")

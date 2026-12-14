@@ -475,12 +475,16 @@ function QuoteScreen({ quote, lang, onLang, healthOk, onRetryHealth, busy, wakin
             </div>
             {quote.decision === "CLEAR" ? <div className="rounded-xl border border-[#067647]/20 bg-[#E7F6EE] p-4"><p className="flex items-center gap-2 text-sm font-semibold text-[#067647]"><Shield size={16} strokeWidth={1.75} />{t.complianceCleared}</p><p className="mt-1 text-sm leading-relaxed text-[#0C2340]">{t.complianceClearedBody}</p></div> : quote.decision === "BLOCKED" ? <div className="rounded-xl border border-[#B42318]/20 bg-[#FDECEA] p-4"><p className="flex items-center gap-2 text-sm font-semibold text-[#B42318]"><Shield size={16} strokeWidth={1.75} />{t.blocked}</p><p className="mt-1 text-sm leading-relaxed text-[#0C2340]">{t.holdBody}</p></div> : <div className="rounded-xl border border-[#B45309]/20 bg-[#FDF1E3] p-4"><p className="flex items-center gap-2 text-sm font-semibold text-[#B45309]"><Shield size={16} strokeWidth={1.75} />{quote.decision === "FUZZY_MATCH_REVIEW" ? t.complianceHoldTitle : t.complianceReviewTitle}</p><p className="mt-1 text-sm leading-relaxed text-[#0C2340]">{quote.decision === "FUZZY_MATCH_REVIEW" ? t.holdBody : t.reviewBody}</p></div>}
             {error && <p className="rounded-xl border border-[#B42318]/20 bg-[#FDECEA] p-3 text-sm text-[#B42318]">{error}</p>}
+            <p className="rounded-lg border border-[#F59E0B]/30 bg-[#FFF9EB] p-3 text-xs leading-relaxed text-[#92400E]">
+              {lang === "bn" ? "শুধু ডেমো: এই বোতাম বাস্তবে টাকা পাঠায় না।" : "Demo only: this action does not send real money."}
+            </p>
             <button onClick={() => onSend(selected.name)} disabled={busy} className="hidden sm:flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#0070E0] text-sm font-semibold text-white hover:bg-[#005FC2] active:bg-[#00429A] disabled:opacity-40">{busy ? (waking ? t.wakingUp : t.sending) : t.sendWith(selected.rail)}{!busy && <ArrowRight size={16} strokeWidth={1.75} />}{busy && <Loader2 size={16} strokeWidth={1.75} className="animate-spin" />}</button>
             <p className="hidden sm:block text-center text-xs text-[#64748B]">{t.confirmExactQuote}</p>
           </aside>
         </div>
       </main>
       <div className="sm:hidden sticky bottom-0 border-t border-[#DCE3EC] bg-white p-4" style={{ paddingBottom: "calc(1rem + env(safe-area-inset-bottom))" }}>
+        <p className="mb-2 text-center text-xs text-[#92400E]">{lang === "bn" ? "শুধু ডেমো: বাস্তবে টাকা পাঠানো হয় না।" : "Demo only: no real money is sent."}</p>
         <button onClick={() => onSend(selected.name)} disabled={busy} className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#0070E0] text-sm font-semibold text-white disabled:opacity-40">{busy && <Loader2 size={16} strokeWidth={1.75} className="animate-spin" />}{busy ? (waking ? t.wakingUp : t.sending) : t.sendWith(selected.rail)}</button>
         <p className="mt-2 text-center text-xs text-[#64748B]">{t.confirmExactQuote}</p>
       </div>

@@ -21,7 +21,7 @@ same node functions — identical behavior, no dependency required.
 from typing import TypedDict
 
 from app import config
-from app.services import compliance, gnn_risk, intent_parser, quotes, regulatory_rag, routing_scorer, stellar, store
+from app.services import compliance, gnn_risk, intent_parser, quotes, regulatory_rag, routing_scorer, settlement_adapter, store
 from app.services import corridor as corridor_cfg
 from app.services import explainer, llm
 
@@ -399,6 +399,12 @@ def check_compliance_node(state: AgentState) -> dict:
 def execute_node(state: AgentState) -> dict:
     log = list(state.get("explanation_log", []))
     amount = state.get("amount") or config.DEFAULT_AMOUNT
+    try:
+        settlement = settlement_adapter.get_settlement_adapter()
+    except settlement_adapter.SettlementProviderNotConfigured as exc:
+        return _refuse_execute(log, "settlement_provider_not_configured", str(exc))
+    except ValueError as exc:
+        return _refuse_execute(log, "settlement_mode_invalid", str(exc))
 
     # ---- Quote binding gate (skippable only by the unbound demo path) --------
     quote_binding = "fresh_unbound_demo"
@@ -449,8 +455,11 @@ def execute_node(state: AgentState) -> dict:
             f"Execution refused: route '{route.get('name')}' has incomplete pricing "
             "(missing fee data) — it can be displayed as flagged but never settled.")
 
-    execution = stellar.simulate_settlement(route.get("name", ""), amount,
-                                            outcome=state.get("settlement_outcome", "COMPLETED"))
+    execution = settlement.execute(
+        route.get("name", ""),
+        amount,
+        outcome=state.get("settlement_outcome", "COMPLETED"),
+    )
     if execution["status"] == "COMPLETED":
         log.append(f"Execution: route {route.get('name')} settled via SIMULATED hash "
                    f"(labeled; no testnet credentials configured — see REAL_VS_SIMULATED.md).")

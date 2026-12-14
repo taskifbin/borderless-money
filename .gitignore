@@ -15,6 +15,7 @@ venv/
 *.sqlite
 *.sqlite3
 *.db
+backend/data/fx_rates_live.json
 
 # Node / Next.js
 node_modules/

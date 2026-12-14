@@ -20,6 +20,22 @@ against them.
 
 ---
 
+## `GET /api/fx/rates`
+
+Returns the current FX reference rate and per-channel pricing provenance.
+The API refreshes public mid-market reference rates for configured corridors
+at startup and every 15 minutes. `refresh=true` forces a fetch; `live=false`
+disables the request-time public fetch.
+
+The latest successful public rate is persisted at the path configured by
+`XPAY_FX_CACHE_PATH` (default: `backend/data/fx_rates_live.json`). If the public
+source is unavailable, the response labels a persisted last-known rate as
+`public_api_stale_cache`; when no saved rate exists it uses the corridor
+snapshot. `channel_fees` still come from corridor fixtures unless a partner
+feed is connected—the scheduled public feed does not update provider prices.
+
+---
+
 ## `GET /api/health` — liveness (see below)
 
 ## `GET /api/ready`
@@ -38,6 +54,7 @@ Readiness with component checks:
 {
   "status": "ok",
   "corridor": {"source": "AED", "dest": "BDT", "source_country": "UAE", "dest_country": "BD"},
+  "settlement": {"mode": "simulated", "provider_connected": false, "real_transfers_enabled": false},
   "engines": {"langgraph": false, "torch_geometric": false}
 }
 ```
@@ -207,6 +224,12 @@ optional except `selected_route_name` — without `text`/`amount`, the demo corr
 default (1,000 AED → bKash) applies. `settlement_outcome`
 (`COMPLETED | TIMEOUT | FAILED`) is a labeled demo hook for the reconciliation
 path; production callers leave it at `COMPLETED`.
+
+Settlement is simulated by default (`XPAY_SETTLEMENT_MODE=simulated`). Setting
+`XPAY_SETTLEMENT_MODE=provider` fails closed with
+`settlement_provider_not_configured` until a licensed provider adapter is
+implemented and configured. It does not silently substitute a simulated
+success in provider mode.
 
 **Quote-binding errors (HTTP 400, `detail` = code):**
 `quote_not_found` · `quote_expired` · `quote_already_used` · `route_not_in_quote`
