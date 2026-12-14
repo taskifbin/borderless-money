@@ -223,7 +223,7 @@ export default function PlanningPage(){
   const [monthlyAmount,setMonthlyAmount]=useState("50000");
   const [currency,setCurrency]=useState("BDT");
   const [cats,setCats]=useState<{name:string;pct:string}[]>([
-    {name:"Education",pct:"30"},{name:"Medical",pct:"20"},{name:"Emergency Fund",pct:"25"},{name:"Construction",pct:"25"}
+    {name:"Household Expenses",pct:"35"},{name:"Education",pct:"20"},{name:"Medical",pct:"15"},{name:"Emergency Fund",pct:"15"},{name:"Long-term Savings",pct:"15"}
   ]);
   const totalPct = cats.reduce((s,c)=>s+Number(c.pct||0),0);
   const [wizard, setWizard]=useState<{step:"entry"}|{step:"review",draft:any}|{step:"manual"}>({step:"entry"});
@@ -234,6 +234,7 @@ export default function PlanningPage(){
   const [expDesc,setExpDesc]=useState("");
   const [receiptFile,setReceiptFile]=useState<File|null>(null);
   const [expWarning,setExpWarning]=useState<any>(null);
+  const [inviteEmail,setInviteEmail]=useState("");
   const fetchPlans=async()=>{
     try{
       const res=await fetch(`${API_BASE}/api/planning/plans`,{headers:{...authHeaders()}});
@@ -318,6 +319,27 @@ export default function PlanningPage(){
     const res=await fetch(`${API_BASE}/api/planning/plans/${selected}/consent`,{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({action, role})});
     if(res.ok){await fetchDetail(selected);await fetchReport(selected);}
     else {const er=await res.json().catch(()=>({detail:res.statusText})); setError(er.detail||"Consent failed");}
+  };
+  const handleInvite=async()=>{
+    if(!selected||!inviteEmail.trim()) return;
+    setError(null);
+    try{
+      const res=await fetch(`${API_BASE}/api/planning/plans/${selected}/recipient`,{method:"PUT",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({email: inviteEmail.trim()})});
+      if(!res.ok){const er=await res.json().catch(()=>({detail:res.statusText})); throw new Error(er.detail||"Invite failed");}
+      setInviteEmail("");
+      await fetchDetail(selected);
+      await fetchPlans();
+    }catch(e:any){setError(e.message);}
+  };
+  const handleCancelInvite=async()=>{
+    if(!selected) return;
+    setError(null);
+    try{
+      const res=await fetch(`${API_BASE}/api/planning/plans/${selected}/recipient`,{method:"DELETE",headers:{...authHeaders()}});
+      if(!res.ok){const er=await res.json().catch(()=>({detail:res.statusText})); throw new Error(er.detail||"Cancel failed");}
+      await fetchDetail(selected);
+      await fetchPlans();
+    }catch(e:any){setError(e.message);}
   };
   const handleAllocChange=(idx:number,field:string,val:string)=>{
     const nd=[...cats]; (nd[idx] as any)[field]=val; setCats(nd);
@@ -477,6 +499,22 @@ export default function PlanningPage(){
             {detail && (
               <>
                 <ConsentBanner status={detail.consent_status} lang={lang} onAccept={()=>handleConsent("GRANTED")} onRevoke={()=>handleConsent("REVOKED")} canAct={!!detail.role} isSolo={!!isSolo}/>
+                {isSolo && (
+                  <section className="xpay-card p-4 border-dashed">
+                    <h3 className="text-sm font-bold text-[#0C2340]">Share this plan with family</h3>
+                    <p className="text-xs text-[#64748B] mt-1">You created a personal budget. Invite a family member to co-manage — this will reset consent to <span className="font-semibold">PENDING</span> until they accept. The copy below will then be accurate.</p>
+                    <div className="mt-3 flex gap-2">
+                      <input value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="wife@example.com" className="flex-1 rounded-lg border border-[#DCE3EC] px-3 py-2 text-sm" type="email"/>
+                      <button onClick={handleInvite} className="rounded-lg bg-[#0070E0] px-4 py-2 text-sm font-semibold text-white hover:bg-[#005FC2]">Invite & share</button>
+                    </div>
+                  </section>
+                )}
+                {!isSolo && detail.consent_status==="PENDING" && detail.role==="SENDER" && detail.recipient_email && (
+                  <section className="xpay-card p-4 border-[#B45309]/20 bg-[#FDF1E3]">
+                    <p className="text-xs text-[#B45309]">Invite sent to <span className="font-semibold">{detail.recipient_email}</span> — plan is PENDING and categories are hidden. Typo? Cancel to restore.</p>
+                    <button onClick={handleCancelInvite} className="mt-2 rounded-lg bg-white border border-[#B45309]/20 px-3 py-1.5 text-xs font-semibold text-[#B45309]">Cancel invite & restore</button>
+                  </section>
+                )}
                 <section className="xpay-card p-6">
                   <h3 className="text-sm font-bold text-[#0C2340]">{t.allocations}</h3>
                   <p className="text-xs text-[#94A3B8]">{t.interactiveHint}</p>

@@ -3,8 +3,7 @@
 Validate sum==100.00, compute allocated_amount = monthly_expected_amount * pct/100.
 If expense exceeds category remaining, flag CATEGORY_OVERRUN but do not block.
 """
-from decimal import Decimal, ROUND_HALF_UP
-from typing import List
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,7 +16,7 @@ def _quantize_money(v: Decimal, currency: str = "BDT") -> Decimal:
     return quantize(D(v), currency)
 
 
-def validate_allocations(allocations: List[dict]) -> None:
+def validate_allocations(allocations: list[dict]) -> None:
     if not allocations:
         raise ValueError("At least one category required")
     total = sum(D(a["allocated_percentage"]) for a in allocations)
@@ -43,7 +42,7 @@ async def create_plan(
     recipient_email: str | None = None,
     monthly_expected_amount,
     currency: str,
-    categories: List[dict],
+    categories: list[dict],
 ) -> FinancialPlan:
     monthly_d = D(monthly_expected_amount)
     if monthly_d <= 0:
@@ -82,7 +81,7 @@ async def create_plan(
 async def update_allocations(
     db: AsyncSession,
     plan: FinancialPlan,
-    allocations: List[dict],
+    allocations: list[dict],
 ) -> list[BudgetCategory]:
     if plan.consent_status == "REVOKED":
         raise ValueError("Plan is revoked — allocations are frozen")

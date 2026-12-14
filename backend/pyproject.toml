@@ -1,0 +1,7 @@
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]  # line length — handled by formatter
+# Intentional broad excepts (BLE001 etc) are marked inline with # noqa where needed
