@@ -1,16 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Shield, Loader2, Settings, Check, ArrowRight, Info, Menu, X, Wallet, Building2, BadgeCheck, Mic, LogOut, User } from "lucide-react";
+import { Shield, Loader2, Settings, Check, ArrowRight, Info, Menu, X, Wallet, Building2, BadgeCheck, Mic, LogOut, User, PiggyBank, AlertTriangle } from "lucide-react";
 import BrandMark from "@/components/BrandMark";
 import MicButton from "@/components/MicButton";
 import ChainTrail from "@/components/ChainTrail";
 import AgentPipeline from "@/components/AgentPipeline";
-import { executeTransfer, fmtBDT, fmtCurrency, getQuote } from "@/lib/api";
+import { executeTransfer, fmtBDT, fmtCurrency, getFxOverview, getQuote } from "@/lib/api";
 import { STRINGS, applyDocLang, savedLang, type Lang } from "@/lib/i18n";
 import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
-import type { AgentStateResponse, DemoScenario } from "@/lib/types";
+import type { AgentStateResponse, DemoScenario, FxOverview } from "@/lib/types";
 
 type Screen = "send" | "quote" | "review" | "receipt";
 type T = (typeof STRINGS)["en"];
@@ -56,6 +56,7 @@ function TopBar({ lang, onLang, healthOk, onRetryHealth, scenario, onScenario, a
           <nav className="hidden sm:flex items-center gap-6 text-sm">
             <a href="/" className={`pb-1 font-medium transition border-b-2 ${active === "send" ? "border-[#0070E0] text-[#0C2340]" : "border-transparent text-[#64748B] hover:text-[#0C2340]"}`}>{t.navSend}</a>
             <a href="/roi" className={`pb-1 font-medium transition border-b-2 ${active === "roi" ? "border-[#0070E0] text-[#0C2340]" : "border-transparent text-[#64748B] hover:text-[#0C2340]"}`}>{t.navRoi}</a>
+            <a href="/savings" className={`pb-1 font-medium transition border-b-2 ${active === "savings" ? "border-[#0070E0] text-[#0C2340]" : "border-transparent text-[#64748B] hover:text-[#0C2340]"}`}>{t.navSavings}</a>
             {isAuthenticated && role === "admin" && (
               <a href="/admin" className={`pb-1 font-medium transition border-b-2 ${active === "admin" ? "border-[#0070E0] text-[#0C2340]" : "border-transparent text-[#64748B] hover:text-[#0C2340]"}`}>Admin Panel</a>
             )}
@@ -114,6 +115,7 @@ function TopBar({ lang, onLang, healthOk, onRetryHealth, scenario, onScenario, a
           <nav className="flex flex-col gap-2 text-sm">
             <a href="/" className={`font-medium ${active === "send" ? "text-[#0C2340] border-l-2 border-[#0070E0] pl-2" : "text-[#64748B]"}`}>{t.navSend}</a>
             <a href="/roi" className={`font-medium ${active === "roi" ? "text-[#0C2340] border-l-2 border-[#0070E0] pl-2" : "text-[#64748B]"}`}>{t.navRoi}</a>
+            <a href="/savings" className={`font-medium ${active === "savings" ? "text-[#0C2340] border-l-2 border-[#0070E0] pl-2" : "text-[#64748B]"}`}>{t.navSavings}</a>
             {isAuthenticated && role === "admin" && (
               <a href="/admin" className={`font-medium ${active === "admin" ? "text-[#0C2340] border-l-2 border-[#0070E0] pl-2" : "text-[#64748B]"}`}>Admin Panel</a>
             )}
@@ -219,9 +221,10 @@ export default function Home() {
   const [waking, setWaking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [healthOk, setHealthOk] = useState<boolean | null>(null);
+  const [fxOverview, setFxOverview] = useState<FxOverview | null>(null);
   const t = STRINGS[lang];
   const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || process.env.NEXT_PUBLIC_API_BASE || "";
-  const checkHealth = () => { fetch(`${API_BASE}/api/health`).then(r => r.ok ? r.json() : Promise.reject()).then(() => setHealthOk(true)).catch(() => setHealthOk(false)); };
+  const checkHealth = () => { fetch(`${API_BASE}/api/health`).then(r => r.ok ? r.json() : Promise.reject()).then(() => setHealthOk(true)).catch(() => setHealthOk(false)); getFxOverview("uae_bd").then(setFxOverview).catch(() => {}); };
   useEffect(() => { const l = savedLang(); setLang(l); applyDocLang(l); const s = new URLSearchParams(window.location.search).get("scenario"); if (s === "fuzzy_review" || s === "fuzzy") setScenario("fuzzy_review"); else if (s === "high_risk") setScenario("high_risk"); checkHealth(); }, []);
   const switchLang = (l: Lang) => { setLang(l); window.localStorage.setItem("xpay-lang", l); applyDocLang(l); };
   const amountValue = Number(amount.replace(/,/g, ""));
@@ -282,6 +285,12 @@ export default function Home() {
               <FeatureRow icon={Mic} title={t.featureVoiceTitle} desc={t.featureVoiceDesc} />
             </div>
             <p className="mt-8 text-xs text-[#94A3B8]">{t.landingFootnote}</p>
+            {fxOverview && (
+              <p className="mt-2 inline-flex items-center gap-2 rounded-full border border-[#DCE3EC] bg-white px-3 py-1 text-xs text-[#64748B]">
+                <span className={`h-2 w-2 rounded-full ${fxOverview.source_mode === "public_api_live" || fxOverview.source_mode === "partner_auto_push" ? "bg-[#067647]" : "bg-[#F59E0B]"}`} />
+                {t.fxFeedLabel}: <strong className="text-[#0C2340]">{fxOverview.source_label}</strong> (1 AED = {fxOverview.mid_market_exact} BDT)
+              </p>
+            )}
           </div>
           <div className="order-1 lg:order-2">
             {role === "guest" ? (
@@ -429,6 +438,39 @@ function QuoteScreen({ quote, lang, onLang, healthOk, onRetryHealth, busy, wakin
               </div>
             </div>
             <AgentPipeline quote={quote} busy={busy} t={t} />
+            <div className="rounded-xl border border-[#0070E0]/20 bg-[#E8F1FC] p-4">
+              <p className="flex items-center gap-2 text-sm font-semibold text-[#0C2340]">
+                <PiggyBank size={16} strokeWidth={1.75} className="text-[#0070E0]" />
+                {t.dpsPotentialTitle}
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-[#33415C]">
+                {t.dpsPotentialDesc(fmtBDT(incentiveVal))}
+              </p>
+              <a
+                href={`/savings?amount=${encodeURIComponent(String(selected.breakdown.amount_source ?? 1000))}`}
+                className="mt-2 inline-block text-xs font-semibold text-[#0070E0] hover:text-[#005FC2]"
+              >
+                {t.dpsPotentialCta}
+              </a>
+            </div>
+            <div className="rounded-xl border border-[#F59E0B]/30 bg-[#FFF9EB] p-4">
+              <p className="flex items-center gap-2 text-xs font-semibold text-[#B45309]">
+                <AlertTriangle size={14} strokeWidth={1.75} />
+                {t.kbDisclaimerTitle}
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-[#64748B]">
+                {quote.risk?.regulatory_disclaimer || t.kbDisclaimerBody}
+              </p>
+              {quote.risk?.regulatory_basis && quote.risk.regulatory_basis.length > 0 && (
+                <ul className="mt-2 space-y-1 border-t border-[#F59E0B]/20 pt-2 text-[11px] text-[#33415C]">
+                  {quote.risk.regulatory_basis.slice(0, 2).map((b) => (
+                    <li key={b.id} className="truncate" title={b.snippet}>
+                      • {b.title} ({b.domain})
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
             {quote.decision === "CLEAR" ? <div className="rounded-xl border border-[#067647]/20 bg-[#E7F6EE] p-4"><p className="flex items-center gap-2 text-sm font-semibold text-[#067647]"><Shield size={16} strokeWidth={1.75} />{t.complianceCleared}</p><p className="mt-1 text-sm leading-relaxed text-[#0C2340]">{t.complianceClearedBody}</p></div> : quote.decision === "BLOCKED" ? <div className="rounded-xl border border-[#B42318]/20 bg-[#FDECEA] p-4"><p className="flex items-center gap-2 text-sm font-semibold text-[#B42318]"><Shield size={16} strokeWidth={1.75} />{t.blocked}</p><p className="mt-1 text-sm leading-relaxed text-[#0C2340]">{t.holdBody}</p></div> : <div className="rounded-xl border border-[#B45309]/20 bg-[#FDF1E3] p-4"><p className="flex items-center gap-2 text-sm font-semibold text-[#B45309]"><Shield size={16} strokeWidth={1.75} />{quote.decision === "FUZZY_MATCH_REVIEW" ? t.complianceHoldTitle : t.complianceReviewTitle}</p><p className="mt-1 text-sm leading-relaxed text-[#0C2340]">{quote.decision === "FUZZY_MATCH_REVIEW" ? t.holdBody : t.reviewBody}</p></div>}
             {error && <p className="rounded-xl border border-[#B42318]/20 bg-[#FDECEA] p-3 text-sm text-[#B42318]">{error}</p>}
             <button onClick={() => onSend(selected.name)} disabled={busy} className="hidden sm:flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#0070E0] text-sm font-semibold text-white hover:bg-[#005FC2] active:bg-[#00429A] disabled:opacity-40">{busy ? (waking ? t.wakingUp : t.sending) : t.sendWith(selected.rail)}{!busy && <ArrowRight size={16} strokeWidth={1.75} />}{busy && <Loader2 size={16} strokeWidth={1.75} className="animate-spin" />}</button>

@@ -44,9 +44,10 @@ from app import auth as auth_module
 from app import config
 from app.agent import orchestrator
 from app.api.docs import router as docs_router
+from app.api.savings import router as savings_router
 from app.db.database import get_db
 from app.models.user import User
-from app.services import compliance, gnn_risk, horizon, intent_parser, llm, metrics, quotes, routing_scorer, store
+from app.services import compliance, fx, gnn_risk, horizon, intent_parser, llm, metrics, quotes, regulatory_rag, routing_scorer, store
 from app.services import corridor as corridor_cfg
 
 app = FastAPI(
@@ -56,6 +57,7 @@ app = FastAPI(
 )
 # Live /docs module (YC pitch + whitepaper + dashboard) — PostgreSQL source of truth
 app.include_router(docs_router)
+app.include_router(savings_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -415,8 +417,60 @@ async def compare_routes(amount: float = 1000.0, payout_method: str = "BKASH",
         "data_sources": {
             "fx": {"source": cfg.get("fx_source"), "as_of": cfg.get("sourced_at")},
             "stellar_horizon": horizon.probe(),
+            "knowledge_base_disclaimer": regulatory_rag.KNOWLEDGE_BASE_DISCLAIMER,
         },
     }
+
+
+@app.get("/api/fx/rates", dependencies=[Depends(_require_api_key)], tags=["fx"])
+def get_fx_rates(
+    corridor: str = corridor_cfg.DEFAULT_CORRIDOR,
+    refresh: bool = False,
+    live: bool = True,
+):
+    """FX & per-channel fee overview: public website API call -> partner auto-push -> corridor snapshot."""
+    try:
+        return fx.get_fx_overview(corridor, refresh=refresh, try_public=live)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+class PartnerFeedChannelIn(BaseModel):
+    channel: str = Field(..., min_length=1, max_length=120)
+    payout_method: str = Field("BKASH", max_length=32)
+    fx_rate: float = Field(..., gt=0)
+    fee_source: float = Field(..., ge=0)
+    incentive_eligible: bool = True
+
+
+class PartnerFeedIn(BaseModel):
+    corridor: str = Field(corridor_cfg.DEFAULT_CORRIDOR)
+    partner_name: str = Field(..., min_length=1, max_length=120)
+    mid_market_rate: float = Field(..., gt=0)
+    channel_overrides: list[PartnerFeedChannelIn] = Field(default_factory=list)
+
+
+@app.post("/api/fx/partner-feed", dependencies=[Depends(_require_api_key)], tags=["fx"])
+async def push_partner_fx_feed(
+    payload: PartnerFeedIn,
+    current_admin: User = Depends(auth_module.require_admin),
+):
+    """Admin-only partner auto-push ingestion for exchange houses without public APIs."""
+    try:
+        return fx.ingest_partner_feed(
+            corridor_code=payload.corridor,
+            partner_name=payload.partner_name,
+            mid_market_rate=payload.mid_market_rate,
+            channel_overrides=[c.model_dump() for c in payload.channel_overrides],
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.get("/api/knowledge-base/search", dependencies=[Depends(_require_api_key)], tags=["knowledge-base"])
+def search_knowledge_base(q: str = "remittance 2.5% cash incentive formal channel", k: int = 3):
+    """Search the regulatory knowledge base with mandatory informational disclaimer."""
+    return regulatory_rag.retrieve(q, k=max(1, min(k, 10)))
 
 
 @app.get("/metrics")

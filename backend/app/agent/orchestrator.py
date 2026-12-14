@@ -387,6 +387,7 @@ def check_compliance_node(state: AgentState) -> dict:
         passages = _fallback_rag()
 
     risk["regulatory_basis"] = passages
+    risk["regulatory_disclaimer"] = regulatory_rag.KNOWLEDGE_BASE_DISCLAIMER
 
     return {"risk": risk, "compliance": screening, "recipient_name": recipient,
             "decision": decision, "explanation_log": log}

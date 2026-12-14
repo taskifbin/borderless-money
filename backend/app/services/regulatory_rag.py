@@ -33,6 +33,12 @@ CORPUS_DIR = Path(__file__).resolve().parents[2] / "rag" / "corpus"
 DIM = 512
 TOP_K = 3
 
+KNOWLEDGE_BASE_DISCLAIMER = (
+    "Informational only — excerpts from Bangladesh Bank circulars, OFAC FAQs, "
+    "and ISO 20022 references. Not legal, tax, or licensed financial advice; "
+    "verify official circulars and partner terms before transacting."
+)
+
 try:  # optional: real embeddings when available — loaded LAZILY on first use,
       # never at import time (an eager HF download would block server startup)
     from sentence_transformers import SentenceTransformer
@@ -353,7 +359,7 @@ def retrieve(query: str, k: int = TOP_K) -> dict:
     try:
         docs = _corpus()
         if not docs:
-            return {"engine": EMBEDDING_ENGINE, "passages": []}
+            return {"engine": EMBEDDING_ENGINE, "passages": [], "disclaimer": KNOWLEDGE_BASE_DISCLAIMER}
         # Prepare query embedding (also contextual? For query, no header needed)
         qv = _embed_texts([query])[0]
         # Vector/lexical scoring
@@ -403,6 +409,6 @@ def retrieve(query: str, k: int = TOP_K) -> dict:
         # If contextual embeddings were used, note it
         if any("contextual_text" in d for d in docs):
             engine_label = f"contextual-{engine_label}"
-        return {"engine": engine_label, "passages": passages}
+        return {"engine": engine_label, "passages": passages, "disclaimer": KNOWLEDGE_BASE_DISCLAIMER}
     except Exception:  # noqa: BLE001
-        return {"engine": EMBEDDING_ENGINE, "passages": []}
+        return {"engine": EMBEDDING_ENGINE, "passages": [], "disclaimer": KNOWLEDGE_BASE_DISCLAIMER}

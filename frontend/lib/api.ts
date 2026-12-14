@@ -1,4 +1,4 @@
-import type { AgentStateResponse, DemoScenario } from "./types";
+import type { AgentStateResponse, DemoScenario, DpsInstallmentPayment, FxOverview, SavingsPlanRecord, SavingsRecommendation } from "./types";
 
 // Production uses NEXT_PUBLIC_API_BASE_URL (Render), fallback to NEXT_PUBLIC_API_BASE for local dev
 const API_BASE =
@@ -99,3 +99,79 @@ export const fmtCurrency = (v: number | null | undefined, cur = "AED") =>
   v == null
     ? "—"
     : `${cur} ${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+export interface SavingsRecommendParams {
+  monthly_remittance_source: number;
+  corridor?: string;
+  savings_ratio?: number;
+  monthly_dps_bdt?: number;
+  tenure_months: number;
+}
+
+export function recommendSavings(params: SavingsRecommendParams): Promise<SavingsRecommendation> {
+  return post<SavingsRecommendation>("/api/savings/recommend", params);
+}
+
+export function createSavingsPlan(
+  params: SavingsRecommendParams & { selected_tier_id?: string },
+): Promise<SavingsPlanRecord> {
+  return post<SavingsPlanRecord>("/api/savings/plans", params);
+}
+
+export interface DpsOpenParams extends SavingsRecommendParams {
+  tier_id: string;
+  account_holder_name: string;
+  nominee_name: string;
+  nominee_relation?: string;
+  payout_account: string;
+  auto_fund_from_remittance?: boolean;
+}
+
+export function openDpsAccount(params: DpsOpenParams): Promise<SavingsPlanRecord> {
+  return post<SavingsPlanRecord>("/api/savings/dps/open", params);
+}
+
+export function openSavedPlan(
+  planId: number,
+  params: {
+    account_holder_name: string;
+    nominee_name: string;
+    nominee_relation?: string;
+    payout_account: string;
+    auto_fund_from_remittance?: boolean;
+  },
+): Promise<SavingsPlanRecord> {
+  return post<SavingsPlanRecord>(`/api/savings/plans/${planId}/open`, params);
+}
+
+export function payDpsInstallment(planId: number): Promise<DpsInstallmentPayment> {
+  return post<DpsInstallmentPayment>(
+    `/api/savings/plans/${planId}/installments/pay`,
+    {},
+  );
+}
+
+export async function listSavingsPlans(): Promise<SavingsPlanRecord[]> {
+  const res = await fetch(`${API_BASE}/api/savings/plans`, {
+    headers: { ...authHeaders() },
+  });
+  if (!res.ok) throw new Error(res.statusText);
+  return res.json() as Promise<SavingsPlanRecord[]>;
+}
+
+export async function deleteSavingsPlan(planId: number): Promise<{ deleted: boolean; id: number }> {
+  const res = await fetch(`${API_BASE}/api/savings/plans/${planId}`, {
+    method: "DELETE",
+    headers: { ...authHeaders() },
+  });
+  if (!res.ok) throw new Error(res.statusText);
+  return res.json() as Promise<{ deleted: boolean; id: number }>;
+}
+
+export async function getFxOverview(corridor = "uae_bd", refresh = false): Promise<FxOverview> {
+  const res = await fetch(`${API_BASE}/api/fx/rates?corridor=${encodeURIComponent(corridor)}&refresh=${refresh}`, {
+    headers: { ...authHeaders() },
+  });
+  if (!res.ok) throw new Error(res.statusText);
+  return res.json() as Promise<FxOverview>;
+}

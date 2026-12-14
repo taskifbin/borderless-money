@@ -555,6 +555,16 @@ export default function DocsPage() {
             </div>
           </section>
 
+            <div className="mt-4 rounded-xl border border-[#F59E0B]/30 bg-[#FFF9EB] p-4 flex items-start gap-3">
+              <AlertTriangle size={18} className="text-[#B45309] shrink-0 mt-0.5" />
+              <div className="text-xs leading-relaxed text-[#33415C]">
+                <p className="font-semibold text-[#B45309]">Remittance Knowledge Base Disclaimer</p>
+                <p className="mt-1">
+                  Regulatory RAG passages are informational excerpts from Bangladesh Bank circulars, OFAC FAQs, and ISO 20022 references. They do not constitute legal, tax, or licensed financial advice — verify official circulars and exchange-house partner terms before transacting.
+                </p>
+              </div>
+            </div>
+
           <section id="traction" className="bg-white border border-[#DCE3EC] rounded-xl p-6 sm:p-8 scroll-mt-24">
             <h2 className="text-xl font-bold text-[#0C2340] flex items-center gap-2">
               <BarChart3 size={18} className="text-[#0070E0]" /> Live Traction

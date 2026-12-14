@@ -65,6 +65,15 @@ export interface RiskAssessment {
   engine: string;
   ai_explanation: string;
   checked_at: string;
+  regulatory_basis?: Array<{
+    id: string;
+    title: string;
+    source: string;
+    domain: string;
+    score: number;
+    snippet: string;
+  }>;
+  regulatory_disclaimer?: string;
 }
 
 export interface ScreenedParty {
@@ -144,3 +153,112 @@ export interface AgentStateResponse {
 }
 
 export type DemoScenario = "default" | "fuzzy_review" | "high_risk";
+
+export interface SavingsOption {
+  id: string;
+  name: string;
+  partner_institution?: string;
+  description: string;
+  payout_channel: string;
+  annual_rate_pct: number;
+  eligible: boolean;
+  ineligible_reason: string | null;
+  monthly_deposit_bdt: number;
+  monthly_deposit_exact: string;
+  tenure_months: number;
+  total_principal_bdt: number;
+  total_principal_exact: string;
+  estimated_profit_bdt: number;
+  estimated_profit_exact: string;
+  projected_maturity_bdt: number;
+  projected_maturity_exact: string;
+  incentive_share_of_deposit_pct: number;
+  recommended: boolean;
+}
+
+export interface SavingsRecommendation {
+  corridor: string;
+  source_currency: string;
+  dest_currency: string;
+  monthly_remittance_source: number;
+  monthly_remittance_exact: string;
+  planning_fx_rate: number;
+  monthly_gross_bdt: number;
+  monthly_govt_incentive_bdt: number;
+  monthly_govt_incentive_exact: string;
+  incentive_boost_over_tenure_bdt: number;
+  incentive_boost_over_tenure_exact: string;
+  recommended_monthly_dps_bdt: number;
+  recommended_monthly_dps_exact: string;
+  tenure_months: number;
+  recommended_tier: string;
+  recommended_tier_id?: string;
+  projected_maturity_bdt: number;
+  projected_maturity_exact: string;
+  options: SavingsOption[];
+  illustrative_benchmark: boolean;
+  disclaimer: string;
+}
+
+export interface SavingsPlanRecord {
+  id: number;
+  user_email: string;
+  corridor: string;
+  source_currency: string;
+  monthly_remittance_source: number;
+  monthly_remittance_exact: string;
+  monthly_dps_bdt: number;
+  monthly_dps_exact: string;
+  tenure_months: number;
+  recommended_tier: string;
+  recommended_tier_id?: string;
+  projected_maturity_bdt: number;
+  projected_maturity_exact: string;
+  incentive_boost_bdt: number;
+  incentive_boost_exact: string;
+  tier_id?: string;
+  account_ref?: string | null;
+  account_holder_name?: string | null;
+  nominee_name?: string | null;
+  nominee_relation?: string | null;
+  payout_account?: string | null;
+  auto_fund_from_remittance?: boolean;
+  compliance_status?: string;
+  opened_at?: string | null;
+  installments_paid?: number;
+  simulated?: boolean;
+  partner_institution?: string;
+  next_installment_date?: string | null;
+  status: string;
+  created_at: string;
+  disclaimer: string;
+}
+
+export interface DpsInstallmentPayment {
+  plan_id: number;
+  account_ref: string;
+  installment_number: number;
+  amount_bdt: number;
+  amount_exact: string;
+  payment_ref: string;
+  paid_at: string;
+  simulated: boolean;
+  message: string;
+}
+
+export interface FxOverview {
+  corridor: string;
+  pair: string;
+  mid_market_rate: number;
+  mid_market_exact: string;
+  snapshot_mid_market_rate: number;
+  source_mode: "public_api_live" | "partner_auto_push" | "corridor_snapshot_fallback";
+  source_label: string;
+  as_of: string | null;
+  bangladesh_bank_reference: {
+    incentive_rate: number;
+    incentive_rate_exact: string;
+    url: string;
+    note?: string;
+  };
+}
