@@ -72,7 +72,7 @@ export function AiPlanPrompt({ onDraft }: { onDraft: (d: PlanDraft | null) => vo
     } catch (e: any) {
       const msg = e?.message ?? "Network error";
       setError(`Could not create a plan: ${msg}. Please try again or fill it in manually.`);
-      console.error("[planner] draft failed", e?.response ?? e);
+      console.error("[planner] draft failed", e);
     } finally {
       setLoading(false);
     }
@@ -134,12 +134,12 @@ export function AiPlanPrompt({ onDraft }: { onDraft: (d: PlanDraft | null) => vo
         <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
           <h3 className="text-sm font-bold text-amber-900">{isBn ? infeasible.reason_bn : infeasible.reason_en}</h3>
           <ul className="mt-3 space-y-2">
-            {(isBn ? infeasible.tradeoffs_bn : infeasible.tradeoffs_en)?.map((t:string,i:number)=>(
+            {(infeasible.tradeoffs ? infeasible.tradeoffs.map((t:any)=> isBn ? t.title_bn : t.title_en) : (isBn ? infeasible.tradeoffs_bn : infeasible.tradeoffs_en))?.map((t:string,i:number)=>(
               <li key={i}>
                 <button
                   onClick={()=>{
-                    const ed = infeasible.editable_draft;
-                    if(ed) onDraft(ed);
+                    const draft = infeasible.tradeoffs ? infeasible.tradeoffs[i].tradeoff_draft : infeasible.editable_draft;
+                    if(draft) onDraft(draft);
                     else setError(isBn ? "No editable draft" : "No editable draft");
                   }}
                   className="w-full text-left rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm hover:bg-amber-100 text-[#0C2340]"

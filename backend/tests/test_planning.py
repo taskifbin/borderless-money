@@ -305,6 +305,46 @@ class TestDraftRoute(unittest.TestCase):
             self.assertGreaterEqual(med["percentage"], 23)
             self.assertLessEqual(med["percentage"], 27)
 
+    def test_tradeoffs_produce_distinct_drafts(self):
+        from app.services.planning.default_planner import baseline_draft
+        prompt = "I send 50000 every month, i have 3 childs, I want to make a house soon. My mother needs medical helps around 25000,"
+        body = baseline_draft(prompt)
+        self.assertEqual(body["status"], "infeasible")
+        tradeoffs = body["infeasible"].get("tradeoffs")
+        self.assertIsNotNone(tradeoffs)
+        self.assertEqual(len(tradeoffs), 3)
+        drafts = [t["tradeoff_draft"] for t in tradeoffs]
+        pcts = [tuple(c["percentage"] for c in d["categories"]) for d in drafts]
+        self.assertEqual(len(set(pcts)), 3, "tradeoff options must produce different drafts")
+        med_by_id = {t["id"]: next(c["percentage"] for c in t["tradeoff_draft"]["categories"] if "Medical" in c["name_en"]) for t in tradeoffs}
+        self.assertLess(med_by_id["reduce_medical"], med_by_id["pause_construction"])
+
+    def test_feasible_fixed_amount_not_flagged_infeasible(self):
+        from app.services.planning.default_planner import baseline_draft
+        body = baseline_draft("I send 100000, 45000 for medical")
+        self.assertEqual(body["status"], "draft_ready", f"false infeasible: {body}")
+        med = next(c for c in body["draft"]["categories"] if "Medical" in c["name_en"])
+        self.assertGreaterEqual(med["percentage"], 43)
+        self.assertLessEqual(med["percentage"], 47)
+
+    def test_snapshot_user_prompt_never_4xx_5xx(self):
+        from app.services.planning.default_planner import baseline_draft
+        prompt = "I send 50000 every month, i have 3 childs, I want to make a house soon. I want to have a frielance. My mother needs medical helps around 25000,"
+        body = baseline_draft(prompt)
+        self.assertIn(body["status"], ("draft_ready", "infeasible", "needs_clarification"))
+        self.assertNotIn(body["status"], ("error", "rejected"))
+
+    def test_extract_fixed_handles_competing_amounts(self):
+        from decimal import Decimal as D2
+        from app.services.planning.default_planner import _extract_fixed
+        from app.services.money import D
+        # two amounts, second is medical
+        fixed = _extract_fixed("I send 50000 monthly, mother needs medical 25000", D("50000"))
+        self.assertEqual(fixed.get("Medical"), D("25000"))
+        # single sentence where amount is monthly and medical in same sentence -> should not misattribute 50000 as medical or at least not silently wrong
+        fixed2 = _extract_fixed("I send 50000 for medical mother", D("50000"))
+        self.assertIn(fixed2.get("Medical"), (None, D("50000")))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

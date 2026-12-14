@@ -190,19 +190,15 @@ def _extract_fixed_for_ai(prompt: str, monthly: Decimal) -> dict[str, Decimal]:
 
 def draft(prompt: str, *, locale: str = "en", monthly_hint: Decimal | None = None) -> dict:
     # Pre-check fixed amounts and infeasibility deterministically before LLM
-    # to ensure the impossible-budget case is caught even when LLM is enabled
     try:
-        from .default_planner import _make_infeasible, _parse_amount
+        from .default_planner import _detect_cues, _make_infeasible, _min_required, _parse_amount
         monthly_pre = _parse_amount(prompt, monthly_hint)
         if monthly_pre is not None:
             fixed_pre = _extract_fixed_for_ai(prompt, monthly_pre)
-            # Quick infeasible check: fixed sum + floors >100
             if fixed_pre:
                 fixed_pct_sum = sum(float(v / monthly_pre * 100) for v in fixed_pre.values())
-                has_3child = "3 child" in prompt.lower()
-                has_house = "house" in prompt.lower() or "construction" in prompt.lower()
-                min_sum = fixed_pct_sum + 30 + 5 + (20 if has_3child else 0) + (10 if has_house else 0)
-                if min_sum > 100 or any(float(v / monthly_pre * 100) > 50 for v in fixed_pre.values()):
+                cues = _detect_cues(prompt)
+                if _min_required(fixed_pct_sum, cues) > 100 or any(float(v / monthly_pre * 100) > 50 for v in fixed_pre.values()):
                     return _make_infeasible(monthly_pre, fixed_pre, prompt)
     except Exception:  # noqa: BLE001
         pass

@@ -62,58 +62,68 @@ def _parse_amount(prompt: str, monthly_hint: Decimal | None) -> Decimal | None:
 def _extract_fixed(prompt: str, monthly: Decimal) -> dict[str, Decimal]:
     """Extract fixed amounts per category, e.g., 'medical helps around 25000' -> Medical:25000"""
     t = prompt.translate(BANGLA_DIGITS).lower()
-    # Find all amounts with positions
-    amounts = []
+    amounts: list[tuple[int, Decimal]] = []
     for m in re.finditer(r"(\d[\d,]*\.?\d*)", t):
         raw = m.group(1).replace(",", "")
         try:
             val = D(raw)
-            if val > 1000:  # fixed amounts are >1000 typically
+            if val > 1000:
                 amounts.append((m.start(), val))
         except Exception:  # noqa: BLE001
             continue
     if not amounts:
         return {}
-    # First amount is monthly, rest are candidates for fixed
-    # If monthly is first amount, fixed candidates are amounts[1:]
-    # Heuristic: assign each fixed amount to nearest category keyword in same sentence
     fixed: dict[str, Decimal] = {}
     sentences = re.split(r"[.!?;\n]+", t)
     for sent in sentences:
         sent_low = sent.lower()
-        # Find amount in sentence
-        m = re.search(r"(\d[\d,]*\.?\d*)", sent)
-        if not m:
-            continue
-        raw = m.group(1).replace(",", "")
-        try:
-            val = D(raw)
-        except Exception:  # noqa: BLE001
-            continue
-        # Skip monthly amount if it's the first sentence containing "send" and val == monthly
-        if "send" in sent_low and val == monthly:
-            continue
-        # Find category keyword in sentence
-        for cat, kws in CATEGORY_KEYWORDS.items():
-            if any(kw in sent_low for kw in kws):
-                # Only assign if not already assigned and val is plausible fixed (< monthly)
-                if cat not in fixed and val < monthly and val > 500:
-                    fixed[cat] = val
-                break
-    # Also handle "25000 for medical" pattern across sentence distance
-    # If still empty but prompt has 2 amounts, second amount likely is medical as in bug report
+        # find ALL amounts in sentence (not just first) to handle "50000 monthly, mother needs medical 25000"
+        for m in re.finditer(r"(\d[\d,]*\.?\d*)", sent):
+            raw = m.group(1).replace(",", "")
+            try:
+                val = D(raw)
+            except Exception:  # noqa: BLE001
+                continue
+            if "send" in sent_low and val == monthly:
+                continue
+            for cat, kws in CATEGORY_KEYWORDS.items():
+                if any(kw in sent_low for kw in kws):
+                    if cat not in fixed and val < monthly and val > 500:
+                        fixed[cat] = val
+                    break
+            # if sentence had no category keyword, don't assign
     if not fixed and len(amounts) >= 2:
-        # Bug report: second amount 25000 is medical
         second_val = amounts[1][1]
         if "medical" in t or "mother" in t or "মা" in t:
             fixed["Medical"] = second_val
     return fixed
 
 
-def _detect_cats(prompt: str) -> list[tuple[str, str, int, str, str]]:
+def _detect_cues(prompt: str) -> dict[str, bool]:
     p = prompt.lower()
+    # negation-aware children check: "no kids" should not trigger education floor
+    has_no_kids = "no kids" in p or "no kid" in p or "no child" in p
+    has_children = (any(k in p for k in ["child", "children", "son", "daughter", "ছেলে", "মেয়ে", "sontan", "class"]) and not has_no_kids)
     has_construction = any(k in p for k in ["construction", "building", "বাড়ি", "নির্মাণ", "ghor", "house", "ঘর তৈরি", "make a house"])
     has_debt = any(k in p for k in ["debt", "loan", "ঋণ", "ধার", "rinn"])
+    return {"has_children": has_children, "has_construction": has_construction, "has_debt": has_debt}
+
+
+def _min_required(fixed_pct_sum: float, cues: dict[str, bool]) -> float:
+    floor = 30.0 + 5.0  # Household + Emergency always
+    if cues.get("has_children"):
+        floor += 20.0
+    if cues.get("has_construction"):
+        floor += 10.0
+    if cues.get("has_debt"):
+        floor += 5.0
+    return fixed_pct_sum + floor
+
+
+def _detect_cats(prompt: str) -> list[tuple[str, str, int, str, str]]:
+    cues = _detect_cues(prompt)
+    has_construction = cues["has_construction"]
+    has_debt = cues["has_debt"]
 
     cats = [(n, bn, pct, ra_en, ra_bn) for n, bn, pct, ra_en, ra_bn in BASELINE]
 
@@ -165,14 +175,14 @@ def _build_tradeoff_draft(monthly: Decimal, adjustments: dict[str, int], prompt:
         if name in cat_map:
             bn, _, ra_en, ra_bn = cat_map[name][1], cat_map[name][0], cat_map[name][2], cat_map[name][3]
             # Find original entry to get bn/ra
-            for n, bn0, pct0, ra0_en, ra0_bn in cats_raw:
+            for n, bn0, _pct0, ra0_en, ra0_bn in cats_raw:
                 if n == name:
                     cat_map[name] = (bn0, new_pct, ra0_en, ra0_bn)
                     break
         else:
             # Add new category if not in baseline (e.g., Construction when 0)
             # Find its baseline bn/ra
-            for n, bn0, pct0, ra0_en, ra0_bn in BASELINE:
+            for n, bn0, _pct0, ra0_en, ra0_bn in BASELINE:
                 if n == name:
                     cat_map[name] = (bn0, new_pct, ra0_en, ra0_bn)
                     break
@@ -256,22 +266,15 @@ def baseline_draft(prompt: str, monthly_hint: Decimal | None = None) -> dict:
             ],
         }
     fixed = _extract_fixed(prompt, amount)
-    # Fixed amount exceeds 50% -> infeasible
+    # Fixed amount exceeds 50% -> infeasible (hard constraint per prompt spec)
     for _cat, val in fixed.items():
         pct = float(val / amount * 100)
         if pct > 50:
             return _make_infeasible(amount, fixed, prompt)
-    # Check sum of minimums with fixed
-    # Estimate: fixed pct + Household 30 + Emergency 5 + Education 20 (if 3 childs) + Construction 10
+    # Check sum of minimums with fixed — cue-aware (Item 2 fix)
     fixed_pct_sum = sum(float(v / amount * 100) for v in fixed.values())
-    has_3child = "3 child" in prompt.lower() or "3 childs" in prompt.lower() or "3 child" in prompt
-    has_house = "house" in prompt.lower() or "construction" in prompt.lower() or "make a house" in prompt.lower()
-    min_sum = fixed_pct_sum + 30 + 5
-    if has_3child:
-        min_sum += 20
-    if has_house:
-        min_sum += 10
-    if min_sum > 100:
+    cues = _detect_cues(prompt)
+    if _min_required(fixed_pct_sum, cues) > 100:
         return _make_infeasible(amount, fixed, prompt)
 
     cats_raw = _detect_cats(prompt)
