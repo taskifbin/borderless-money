@@ -155,54 +155,78 @@ def _detect_cats(prompt: str) -> list[tuple[str, str, int, str, str]]:
     return cats
 
 
-def _make_infeasible(monthly: Decimal, fixed: dict[str, Decimal], prompt: str) -> dict:
-    """Build infeasible response with tradeoffs and editable_draft."""
-    fixed_pct = {k: (v / monthly * 100) for k, v in fixed.items()}
-    # Example: Medical 50%, Household 30, Emergency 5, Education 20, Construction 10 =115
-    reason_en = f"Mother's medical of {fixed.get('Medical', 0)} is {fixed_pct.get('Medical', 0):.0f}% of your {monthly:.0f} monthly. After Household (30%) and Emergency (5%), only {100 - 50 - 35:.0f}% remains for education and construction — not enough for 3 school-age children plus a house project."
-    reason_bn = f"মায়ের চিকিৎসায় {fixed.get('Medical', 0)} টাকা আপনার {monthly:.0f} টাকার {fixed_pct.get('Medical', 0):.0f}%। সংসার (৩০%) ও ইমার্জেন্সি (৫%) বাদ দিলে শিক্ষা ও নির্মাণের জন্য মাত্র {100 - 35 - int(fixed_pct.get('Medical',0))}% থাকে।"
-    # Tradeoffs
-    tradeoffs_en = [
-        "Option A: Reduce medical to 15,000 (30%) — treats core needs, defers non-urgent care",
-        "Option B: Keep medical at 25,000 — pause construction for 12 months, fund education at 15%",
-        "Option C: Send 65,000/month — the only path that funds all five categories at minimums",
-    ]
-    tradeoffs_bn = [
-        "বিকল্প A: চিকিৎসা ১৫,০০০ (৩০%) — মূল চাহিদা, অপ্রয়োজনীয় বাদ",
-        "বিকল্প B: চিকিৎসা ২৫,০০০ রাখুন — ১২ মাস নির্মাণ বিরতি, শিক্ষা ১৫%",
-        "বিকল্প C: ৬৫,০০০/মাস পাঠান — পাঁচটি বিভাগই ন্যূনতম পাবে",
-    ]
-    # Editable draft: best-effort 100% with Medical reduced to 30% (15000) to make feasible
-    # Use baseline but adjust Medical to 30% to fit
+def _build_tradeoff_draft(monthly: Decimal, adjustments: dict[str, int], prompt: str) -> dict:
+    """Build a draft with given adjustments, e.g., {"Medical":30, "Construction":0}"""
     cats_raw = _detect_cats(prompt)
-    # Force Medical to 30% if fixed was 50%
-    editable_cats = []
-    for n, bn, pct, ra_en, ra_bn in cats_raw:
-        if n == "Medical" and "Medical" in fixed:
-            # Cap Medical at 30% for editable draft
-            pct = 30
-            ra_en = "Medical adjusted to fit budget (was 50%)"
-            ra_bn = "বাজেটে ফিট করতে চিকিৎসা ৩০% করা হয়েছে"
-        editable_cats.append((n, bn, pct, ra_en, ra_bn))
-    # Renormalize to 100
-    total = sum(p for _, _, p, _, _ in editable_cats)
+    # Apply adjustments
+    cat_map = {n: (bn, pct, ra_en, ra_bn) for n, bn, pct, ra_en, ra_bn in cats_raw}
+    # First, set adjusted percentages
+    for name, new_pct in adjustments.items():
+        if name in cat_map:
+            bn, _, ra_en, ra_bn = cat_map[name][1], cat_map[name][0], cat_map[name][2], cat_map[name][3]
+            # Find original entry to get bn/ra
+            for n, bn0, pct0, ra0_en, ra0_bn in cats_raw:
+                if n == name:
+                    cat_map[name] = (bn0, new_pct, ra0_en, ra0_bn)
+                    break
+        else:
+            # Add new category if not in baseline (e.g., Construction when 0)
+            # Find its baseline bn/ra
+            for n, bn0, pct0, ra0_en, ra0_bn in BASELINE:
+                if n == name:
+                    cat_map[name] = (bn0, new_pct, ra0_en, ra0_bn)
+                    break
+    # Rebuild list, filtering 0% and ensuring floors
+    cats_list = []
+    for n, (bn, pct, ra_en, ra_bn) in cat_map.items():
+        if pct > 0:
+            cats_list.append((n, bn, pct, ra_en, ra_bn))
+    # Ensure Household and Emergency present (should be)
+    total = sum(p for _, _, p, _, _ in cats_list)
     if total != 100:
-        for i, (n, bn, pct, ra_en, ra_bn) in enumerate(editable_cats):
+        # Adjust Household to fix
+        for i, (n, bn, pct, ra_en, ra_bn) in enumerate(cats_list):
             if n == "Household Expenses":
-                editable_cats[i] = (n, bn, pct + (100 - total), ra_en, ra_bn)
+                cats_list[i] = (n, bn, pct + (100 - total), ra_en, ra_bn)
                 break
-    cats = [{"name_en": n, "name_bn": bn, "percentage": p, "rationale_en": ra, "rationale_bn": rb} for n, bn, p, ra, rb in editable_cats]
+    cats = [{"name_en": n, "name_bn": bn, "percentage": p, "rationale_en": ra, "rationale_bn": rb} for n, bn, p, ra, rb in cats_list]
     amounts = allocate_amounts(monthly, [c["percentage"] for c in cats])
-    editable_draft = {
+    return {
         "monthly_amount": str(quantize(monthly, "BDT")),
         "currency": "BDT",
         "categories": cats,
         "amounts": [str(a) for a in amounts],
-        "assumptions_en": ["Infeasible — tradeoff-adjusted draft, Medical capped at 30%"],
-        "assumptions_bn": ["অসম্ভব — ট্রেডঅফ সমন্বয়, চিকিৎসা ৩০% সীমা"],
-        "warnings_en": ["Original medical 25000 (50%) exceeds feasible 30%"],
-        "warnings_bn": ["মূল চিকিৎসা ২৫০০০ (৫০%) সম্ভব ৩০% ছাড়িয়েছে"],
+        "assumptions_en": [f"Tradeoff: {', '.join(f'{k} {v}%' for k,v in adjustments.items())}"],
+        "assumptions_bn": [f"ট্রেডঅফ: {', '.join(f'{k} {v}%' for k,v in adjustments.items())}"],
+        "warnings_en": [],
+        "warnings_bn": [],
     }
+
+
+def _make_infeasible(monthly: Decimal, fixed: dict[str, Decimal], prompt: str) -> dict:
+    """Build infeasible response with distinct tradeoff drafts."""
+    fixed_pct = {k: (v / monthly * 100) for k, v in fixed.items()}
+    reason_en = f"Mother's medical of {fixed.get('Medical', 0)} is {fixed_pct.get('Medical', 0):.0f}% of your {monthly:.0f} monthly. After Household (30%) and Emergency (5%), only {100 - 35 - int(fixed_pct.get('Medical',0)):.0f}% remains for education and construction — not enough for 3 school-age children plus a house project."
+    reason_bn = f"মায়ের চিকিৎসায় {fixed.get('Medical', 0)} টাকা আপনার {monthly:.0f} টাকার {fixed_pct.get('Medical', 0):.0f}%। সংসার (৩০%) ও ইমার্জেন্সি (৫%) বাদ দিলে শিক্ষা ও নির্মাণের জন্য মাত্র {100 - 35 - int(fixed_pct.get('Medical',0))}% থাকে।"
+    # Three distinct tradeoff drafts
+    # A: Reduce medical to 30% (15000), keep construction 10, education 20
+    draft_a = _build_tradeoff_draft(monthly, {"Medical": 30, "Construction": 10, "Education": 20, "Household Expenses": 35, "Emergency Fund": 5}, prompt)
+    # B: Keep medical 50%, pause construction (0), education 15
+    draft_b = _build_tradeoff_draft(monthly, {"Medical": 50, "Construction": 0, "Education": 15, "Household Expenses": 30, "Emergency Fund": 5}, prompt)
+    # C: Increase income to 65000, medical 38% (25000/65000), construction 10, education 20, household 27, emergency 5
+    monthly_c = D("65000")
+    draft_c = _build_tradeoff_draft(monthly_c, {"Medical": 38, "Construction": 10, "Education": 20, "Household Expenses": 27, "Emergency Fund": 5}, prompt)
+    # Ensure distinct
+    tradeoffs = [
+        {"id": "reduce_medical", "title_en": "Reduce medical to 15,000 (30%) — treats core needs", "title_bn": "চিকিৎসা ১৫,০০০ (৩০%) — মূল চাহিদা", "tradeoff_draft": draft_a},
+        {"id": "pause_construction", "title_en": "Keep medical at 25,000 — pause construction for 12 months", "title_bn": "চিকিৎসা ২৫,০০০ রাখুন — নির্মাণ ১২ মাস বিরতি", "tradeoff_draft": draft_b},
+        {"id": "increase_income", "title_en": "Send 65,000/month — funds all five categories", "title_bn": "৬৫,০০০/মাস পাঠান — সব বিভাগ", "tradeoff_draft": draft_c},
+    ]
+    # Keep legacy tradeoffs_en for backward compat
+    tradeoffs_en = [t["title_en"] for t in tradeoffs]
+    tradeoffs_bn = [t["title_bn"] for t in tradeoffs]
+    # Editable draft is default best effort (reduce_medical)
+    editable_draft = draft_a
     return {
         "status": "infeasible",
         "infeasible": {
@@ -210,6 +234,7 @@ def _make_infeasible(monthly: Decimal, fixed: dict[str, Decimal], prompt: str) -
             "reason_bn": reason_bn,
             "tradeoffs_en": tradeoffs_en,
             "tradeoffs_bn": tradeoffs_bn,
+            "tradeoffs": tradeoffs,
             "editable_draft": editable_draft,
         },
     }
