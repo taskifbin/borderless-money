@@ -22,6 +22,7 @@ except Exception:
     SYSTEM_PROMPT = "You are a household financial planner. Output JSON only."
 
 FLOORS = {"Household Expenses": 30, "Emergency Fund": 5}
+FLOOR_NAMES_BN = {"Household Expenses": "গৃহস্থালি খরচ", "Emergency Fund": "জরুরি তহবিল"}
 
 
 def allocate_amounts(monthly: Decimal, percentages: list[int]) -> list[Decimal]:
@@ -38,26 +39,55 @@ def allocate_amounts(monthly: Decimal, percentages: list[int]) -> list[Decimal]:
     return [(Decimal(c) / Decimal(100)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) for c in floors]
 
 
+def _steal_from_largest(cats: list[dict], amount: int) -> None:
+    donors = [c for c in cats if c.get("name_en") not in FLOORS]
+    if not donors:
+        donors = cats
+    donor = max(donors, key=lambda c: c.get("percentage", 0))
+    # Don't starve below 5%
+    if donor["percentage"] - amount < 5:
+        amount = max(0, donor["percentage"] - 5)
+    donor["percentage"] -= amount
+
+
 def _enforce_floors(cats: list[dict]) -> list[dict]:
-    """Ensure Household >=30 and Emergency >=5, 0% cats not present unless valid.
-    Steals deficit from largest donor not in FLOORS. Raises ValueError if missing.
+    """Auto-add missing floors at floor value (with assumption), bump below-floor up.
+    Steals from largest non-floored donor to keep sum 100. Only rejects if floor sum >100.
     """
+    if sum(FLOORS.values()) > 100:
+        raise ValueError("floor sum exceeds 100")
+    # 1. Auto-add missing floors
+    names = {c.get("name_en") for c in cats}
     for name, floor in FLOORS.items():
-        found = next((c for c in cats if c.get("name_en") == name), None)
-        if found is None:
-            raise ValueError(f"missing required category {name}")
-        pct = found.get("percentage")
-        # pct already rounded int at this point
-        if pct < floor:
-            deficit = floor - pct
-            donors = [c for c in cats if c.get("name_en") not in FLOORS]
-            if not donors:
-                raise ValueError(f"cannot enforce floor for {name}")
-            donor = max(donors, key=lambda c: c.get("percentage", 0))
-            if donor["percentage"] < deficit:
-                raise ValueError(f"donor too small for {name} floor")
-            donor["percentage"] -= deficit
-            found["percentage"] = floor
+        if name not in names:
+            # Add with rationale
+            bn = FLOOR_NAMES_BN.get(name, name)
+            cats.append({
+                "name_en": name,
+                "name_bn": bn,
+                "percentage": floor,
+                "rationale_en": f"We added {name} at {floor}% — edit if you want to change it",
+                "rationale_bn": f"আমরা {bn} {floor}% যোগ করেছি — পরিবর্তন করতে চাইলে সম্পাদনা করুন",
+            })
+            _steal_from_largest(cats, floor)
+    # 2. Bump below floor up to floor
+    for name, floor in FLOORS.items():
+        cat = next((c for c in cats if c.get("name_en") == name), None)
+        if cat and cat.get("percentage", 0) < floor:
+            deficit = floor - cat["percentage"]
+            _steal_from_largest(cats, deficit)
+            cat["percentage"] = floor
+    # 3. Renormalize to exactly 100 via largest-remainder drift fix
+    total = sum(c.get("percentage", 0) for c in cats)
+    if total != 100:
+        diff = 100 - total
+        # Adjust Household (or largest) to absorb diff
+        target = next((c for c in cats if c.get("name_en") == "Household Expenses"), None)
+        if target is None:
+            target = max(cats, key=lambda c: c.get("percentage", 0))
+        target["percentage"] += diff
+    if sum(c.get("percentage", 0) for c in cats) != 100:
+        raise ValueError("cannot normalize to 100")
     return cats
 
 
@@ -70,14 +100,12 @@ def _coerce_pcts(cats: list[dict]) -> list[int]:
         raw = c.get("percentage")
         if raw is None:
             raise ValueError("missing percentage")
-        # Reject bools, non-numeric
         if isinstance(raw, bool):
             raise ValueError("bool percentage")
         try:
             f = float(raw)
         except Exception:
             raise ValueError(f"bad percentage type {raw!r}")
-        # Require whole numbers — 30.5, 30.7 are invalid drafts
         if abs(f - round(f)) > 1e-9:
             raise ValueError(f"non-integer percentage {raw!r}")
         pcts.append(int(round(f)))
@@ -105,25 +133,22 @@ def draft(prompt: str, *, locale: str = "en", monthly_hint: Decimal | None = Non
                     parsed = json.loads(m.group(0))
                     if parsed.get("status") == "draft_ready":
                         cats = parsed["draft"].get("categories", [])
-                        # Coerce with round, reject fractions
                         pcts = _coerce_pcts(cats)
-                        # Sync coerced values back
                         for c, p in zip(cats, pcts):
                             c["percentage"] = p
                         total = sum(pcts)
                         if total != 100 or not (4 <= len(cats) <= 7):
                             log.warning("LLM invalid sum %s len %s; fallback", total, len(cats))
                             raise ValueError("invalid sum/len")
-                        # Floors
                         cats = _enforce_floors(cats)
                         pcts = [c["percentage"] for c in cats]
                         if sum(pcts) != 100:
                             log.warning("Floors broke sum %s; fallback", sum(pcts))
                             raise ValueError("floor broke sum")
+                        # 0% Construction/Debt should have been omitted if not needed; validator will catch via sum
                         monthly = D(parsed["draft"].get("monthly_amount", "0"))
                         parsed["draft"]["amounts"] = [str(a) for a in allocate_amounts(monthly, pcts)]
                         parsed["draft"]["currency"] = "BDT"
-                        # Also ensure categories reflect possibly adjusted percentages
                         parsed["draft"]["categories"] = cats
                         return parsed
                     elif parsed.get("status") in ("needs_clarification", "rejected"):

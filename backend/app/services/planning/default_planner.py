@@ -11,8 +11,6 @@ from typing import List
 from app.services.money import D, quantize
 from .ai_planner import allocate_amounts
 
-# Baseline respects the guardrails: Household >=30, Emergency present, sum 100
-# Construction / Debt are 0% until prompted — folded out before return
 BASELINE = [
     ("Household Expenses", "গৃহস্থালি খরচ", 35, "Food, rent, utilities", "খাবার, ভাড়া, ইউটিলিটি"),
     ("Education", "শিক্ষা", 20, "School costs", "স্কুল খরচ"),
@@ -23,6 +21,7 @@ BASELINE = [
     ("Debt Repayment", "ঋণ পরিশোধ", 0, "Debt", "ঋণ"),
 ]
 
+FLOORS = {"Household Expenses": 30, "Emergency Fund": 5}
 BANGLA_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
 
 
@@ -50,51 +49,52 @@ def _parse_amount(prompt: str, monthly_hint: Decimal | None) -> Decimal | None:
 
 def _detect_cats(prompt: str) -> List[tuple[str, str, int, str, str]]:
     p = prompt.lower()
-    has_school = any(k in p for k in ["school", "class", "শিক্ষা", "স্কুল", "ছেলে", "মেয়ে", "sontan", "son", "daughter", "class 8", "8"])
-    has_medical = any(k in p for k in ["diabetes", "doctor", "hospital", "medicine", "মা", "maa", "চিকিৎস", "diabet", "mother", "illness"])
     has_construction = any(k in p for k in ["construction", "building", "বাড়ি", "নির্মাণ", "ghor", "house project", "ঘর তৈরি"])
     has_debt = any(k in p for k in ["debt", "loan", "ঋণ", "ধার", "rinn"])
 
     cats = [(n, bn, pct, ra_en, ra_bn) for n, bn, pct, ra_en, ra_bn in BASELINE]
 
-    # Construction 0 -> only rises if reported
+    # Apply cue-triggered additions by stealing from largest non-floored donor
+    additions: list[tuple[str, int]] = []
     if has_construction:
-        for i, (n, bn, pct, ra_en, ra_bn) in enumerate(cats):
-            if n == "Construction":
-                cats[i] = (n, bn, 15, "Active building project", "সক্রিয় নির্মাণ")
-                # steal 15 from Savings to keep 100
-                for j, (nj, bn_j, pj, rj_en, rj_bn) in enumerate(cats):
-                    if nj == "Long-term Savings":
-                        cats[j] = (nj, bn_j, max(0, pj - 15), rj_en, rj_bn)
-                        break
-                break
-
+        additions.append(("Construction", 10))
     if has_debt:
-        for i, (n, bn, pct, ra_en, ra_bn) in enumerate(cats):
-            if n == "Debt Repayment":
-                cats[i] = (n, bn, 10, "Debt repayment", "ঋণ পরিশোধ")
-                for j, (nj, bn_j, pj, rj_en, rj_bn) in enumerate(cats):
-                    if nj == "Long-term Savings":
-                        cats[j] = (nj, bn_j, max(0, pj - 10), rj_en, rj_bn)
-                        break
-                break
+        additions.append(("Debt Repayment", 10))
 
-    # Slightly boost detected priorities within guardrails (keep Household >=30, Emergency >=10)
-    if has_school and has_medical:
-        # Education + Medical cue: bump each by 5, take from Household/Savings but not below floors
-        pass  # baseline already balanced; avoid overfitting
+    for name, amt in additions:
+        # Find the category to raise
+        idx = next((i for i, (n, *_rest) in enumerate(cats) if n == name), None)
+        if idx is None:
+            continue
+        # Find largest donor not in FLOORS
+        donors = [(i, pct) for i, (n, _bn, pct, _a, _b) in enumerate(cats) if n not in FLOORS and pct > 5]
+        if not donors:
+            donors = [(i, pct) for i, (n, _bn, pct, _a, _b) in enumerate(cats) if n not in FLOORS]
+        if not donors:
+            continue
+        donor_idx = max(donors, key=lambda x: x[1])[0]
+        donor_n, donor_bn, donor_pct, donor_en, donor_bn2 = cats[donor_idx]
+        # Can't starve donor below 5%
+        if donor_pct - amt < 5:
+            amt = max(0, donor_pct - 5)
+        n, bn, pct, ra_en, ra_bn = cats[idx]
+        ra_en_new = "Active building project" if name == "Construction" else "Debt repayment"
+        ra_bn_new = "সক্রিয় নির্মাণ" if name == "Construction" else "ঋণ পরিশোধ"
+        cats[idx] = (n, bn, pct + amt, ra_en_new, ra_bn_new)
+        cats[donor_idx] = (donor_n, donor_bn, donor_pct - amt, donor_en, donor_bn2)
 
     # Fold 0% categories out
     cats = [(n, bn, pct, ra_en, ra_bn) for n, bn, pct, ra_en, ra_bn in cats if pct > 0]
 
-    # Ensure sum ==100 after folding (should be 100 already; if not, normalize by Household)
     total = sum(pct for _, _, pct, _, _ in cats)
     if total != 100:
-        # Adjust Household to absorb remainder (guaranteed >=30)
         for i, (n, bn, pct, ra_en, ra_bn) in enumerate(cats):
             if n == "Household Expenses":
                 cats[i] = (n, bn, pct + (100 - total), ra_en, ra_bn)
                 break
+    assert sum(pct for _, _, pct, _, _ in cats) == 100
+    assert any(n == "Household Expenses" and pct >= 30 for n, _, pct, _, _ in cats)
+    assert any(n == "Emergency Fund" for n, _, _, _, _ in cats)
     return cats
 
 
