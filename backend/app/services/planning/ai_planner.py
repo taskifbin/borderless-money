@@ -8,7 +8,7 @@ rounding (exact Decimal). Falls back to default_planner on any failure.
 import json
 import logging
 import re
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 from app.services.money import D, quantize
@@ -18,7 +18,7 @@ log = logging.getLogger(__name__)
 PROMPT_PATH = Path(__file__).with_name("planner_prompt.txt")
 try:
     SYSTEM_PROMPT = PROMPT_PATH.read_text(encoding="utf-8")
-except Exception:
+except Exception:  # noqa: BLE001 — LLM boundary must never crash
     SYSTEM_PROMPT = "You are a household financial planner. Output JSON only."
 
 FLOORS = {"Household Expenses": 30, "Emergency Fund": 5}
@@ -31,7 +31,7 @@ def allocate_amounts(monthly: Decimal, percentages: list[int]) -> list[Decimal]:
     total_cents = int((monthly * 100).to_integral_value(rounding=ROUND_HALF_UP))
     raw = [Decimal(p) * Decimal(total_cents) / Decimal(100) for p in percentages]
     floors = [int(r // 1) for r in raw]
-    rems = [r - Decimal(f) for r, f in zip(raw, floors)]
+    rems = [r - Decimal(f) for r, f in zip(raw, floors, strict=False)]
     rem = total_cents - sum(floors)
     order = sorted(range(len(percentages)), key=lambda i: rems[i], reverse=True)
     for i in range(rem):
@@ -44,7 +44,6 @@ def _steal_from_largest(cats: list[dict], amount: int) -> None:
     if not donors:
         donors = cats
     donor = max(donors, key=lambda c: c.get("percentage", 0))
-    # Don't starve below 5%
     if donor["percentage"] - amount < 5:
         amount = max(0, donor["percentage"] - 5)
     donor["percentage"] -= amount
@@ -52,7 +51,8 @@ def _steal_from_largest(cats: list[dict], amount: int) -> None:
 
 def _enforce_floors(cats: list[dict]) -> list[dict]:
     """Auto-add missing floors at floor value (with assumption), bump below-floor up.
-    Steals from largest non-floored donor to keep sum 100. Only rejects if floor sum >100.
+    Steals proportionally from non-floored categories to keep sum 100.
+    Only rejects if floor sum >100.
     """
     if sum(FLOORS.values()) > 100:
         raise ValueError("floor sum exceeds 100")
@@ -60,32 +60,91 @@ def _enforce_floors(cats: list[dict]) -> list[dict]:
     names = {c.get("name_en") for c in cats}
     for name, floor in FLOORS.items():
         if name not in names:
-            # Add with rationale
             bn = FLOOR_NAMES_BN.get(name, name)
-            cats.append({
+            # Collect amount to steal proportionally before appending
+            scalable = [c for c in cats if c.get("name_en") not in FLOORS]
+            if not scalable:
+                scalable = cats
+            # Add new cat first
+            new_cat = {
                 "name_en": name,
                 "name_bn": bn,
                 "percentage": floor,
                 "rationale_en": f"We added {name} at {floor}% — edit if you want to change it",
                 "rationale_bn": f"আমরা {bn} {floor}% যোগ করেছি — পরিবর্তন করতে চাইলে সম্পাদনা করুন",
-            })
-            _steal_from_largest(cats, floor)
-    # 2. Bump below floor up to floor
+            }
+            cats.append(new_cat)
+            # Steal proportionally from scalable to keep sum 100
+            need = floor
+            # Distribute need proportionally
+            total_scalable = sum(c.get("percentage", 0) for c in scalable)
+            if total_scalable > 0:
+                # Compute proportional reduction, largest remainder for integers
+                raws = [Decimal(c.get("percentage", 0)) * Decimal(need) / Decimal(total_scalable) for c in scalable]
+                floors = [int(r // 1) for r in raws]
+                rems = [r - Decimal(f) for r, f in zip(raws, floors, strict=False)]
+                rem = need - sum(floors)
+                order = sorted(range(len(scalable)), key=lambda i: rems[i], reverse=True)
+                for i in range(rem):
+                    floors[order[i % len(order)]] += 1
+                for c, f in zip(scalable, floors, strict=False):
+                    c["percentage"] -= f
+                    if c["percentage"] < 0:
+                        c["percentage"] = 0
+    # 2. Bump below floor up to floor (steal proportionally)
     for name, floor in FLOORS.items():
         cat = next((c for c in cats if c.get("name_en") == name), None)
         if cat and cat.get("percentage", 0) < floor:
             deficit = floor - cat["percentage"]
-            _steal_from_largest(cats, deficit)
+            scalable = [c for c in cats if c.get("name_en") not in FLOORS]
+            if not scalable:
+                raise ValueError(f"cannot enforce floor for {name}")
+            total_scalable = sum(c.get("percentage", 0) for c in scalable)
+            if total_scalable == 0:
+                raise ValueError(f"cannot enforce floor for {name}")
+            raws = [Decimal(c.get("percentage", 0)) * Decimal(deficit) / Decimal(total_scalable) for c in scalable]
+            floors = [int(r // 1) for r in raws]
+            rems = [r - Decimal(f) for r, f in zip(raws, floors, strict=False)]
+            rem = deficit - sum(floors)
+            order = sorted(range(len(scalable)), key=lambda i: rems[i], reverse=True)
+            for i in range(rem):
+                floors[order[i % len(order)]] += 1
+            for c, f in zip(scalable, floors, strict=False):
+                c["percentage"] -= f
             cat["percentage"] = floor
-    # 3. Renormalize to exactly 100 via largest-remainder drift fix
+    # 3. Renormalize to exactly 100 via proportional on non-floored (preserve ratios)
     total = sum(c.get("percentage", 0) for c in cats)
     if total != 100:
         diff = 100 - total
-        # Adjust Household (or largest) to absorb diff
-        target = next((c for c in cats if c.get("name_en") == "Household Expenses"), None)
-        if target is None:
-            target = max(cats, key=lambda c: c.get("percentage", 0))
-        target["percentage"] += diff
+        scalable = [c for c in cats if c.get("name_en") not in FLOORS]
+        if not scalable:
+            scalable = cats
+        # Distribute diff proportionally (positive slack -> add, negative -> remove)
+        if diff > 0:
+            # Add slack proportional
+            total_s = sum(c.get("percentage", 0) for c in scalable) or 1
+            raws = [Decimal(c.get("percentage", 0)) * Decimal(diff) / Decimal(total_s) for c in scalable]
+            floors = [int(r // 1) for r in raws]
+            rems = [r - Decimal(f) for r, f in zip(raws, floors, strict=False)]
+            rem = diff - sum(floors)
+            order = sorted(range(len(scalable)), key=lambda i: rems[i], reverse=True)
+            for i in range(rem):
+                floors[order[i % len(order)]] += 1
+            for c, f in zip(scalable, floors, strict=False):
+                c["percentage"] += f
+        else:
+            # Remove excess proportional
+            need = -diff
+            total_s = sum(c.get("percentage", 0) for c in scalable) or 1
+            raws = [Decimal(c.get("percentage", 0)) * Decimal(need) / Decimal(total_s) for c in scalable]
+            floors = [int(r // 1) for r in raws]
+            rems = [r - Decimal(f) for r, f in zip(raws, floors, strict=False)]
+            rem = need - sum(floors)
+            order = sorted(range(len(scalable)), key=lambda i: rems[i], reverse=True)
+            for i in range(rem):
+                floors[order[i % len(order)]] += 1
+            for c, f in zip(scalable, floors, strict=False):
+                c["percentage"] = max(0, c["percentage"] - f)
     if sum(c.get("percentage", 0) for c in cats) != 100:
         raise ValueError("cannot normalize to 100")
     return cats
@@ -104,8 +163,8 @@ def _coerce_pcts(cats: list[dict]) -> list[int]:
             raise ValueError("bool percentage")
         try:
             f = float(raw)
-        except Exception:
-            raise ValueError(f"bad percentage type {raw!r}")
+        except Exception as e:
+            raise ValueError(f"bad percentage type {raw!r}") from e
         if abs(f - round(f)) > 1e-9:
             raise ValueError(f"non-integer percentage {raw!r}")
         pcts.append(int(round(f)))
@@ -116,7 +175,7 @@ def _get_llm():
     try:
         from app.services import llm as llm_mod
         return llm_mod
-    except Exception:
+    except Exception:  # noqa: BLE001 — optional dependency
         return None
 
 
@@ -134,7 +193,7 @@ def draft(prompt: str, *, locale: str = "en", monthly_hint: Decimal | None = Non
                     if parsed.get("status") == "draft_ready":
                         cats = parsed["draft"].get("categories", [])
                         pcts = _coerce_pcts(cats)
-                        for c, p in zip(cats, pcts):
+                        for c, p in zip(cats, pcts, strict=False):
                             c["percentage"] = p
                         total = sum(pcts)
                         if total != 100 or not (4 <= len(cats) <= 7):
@@ -145,7 +204,6 @@ def draft(prompt: str, *, locale: str = "en", monthly_hint: Decimal | None = Non
                         if sum(pcts) != 100:
                             log.warning("Floors broke sum %s; fallback", sum(pcts))
                             raise ValueError("floor broke sum")
-                        # 0% Construction/Debt should have been omitted if not needed; validator will catch via sum
                         monthly = D(parsed["draft"].get("monthly_amount", "0"))
                         parsed["draft"]["amounts"] = [str(a) for a in allocate_amounts(monthly, pcts)]
                         parsed["draft"]["currency"] = "BDT"
@@ -153,7 +211,7 @@ def draft(prompt: str, *, locale: str = "en", monthly_hint: Decimal | None = Non
                         return parsed
                     elif parsed.get("status") in ("needs_clarification", "rejected"):
                         return parsed
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 — LLM boundary fallback
             log.warning("LLM planner failed (%s); fallback", e)
     from .default_planner import baseline_draft
     return baseline_draft(prompt, monthly_hint)

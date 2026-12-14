@@ -9,7 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.planning import FinancialPlan, PlanConsent
 
-
 CONSENT_PENDING = "PENDING"
 CONSENT_ACTIVE = "ACTIVE"
 CONSENT_REVOKED = "REVOKED"

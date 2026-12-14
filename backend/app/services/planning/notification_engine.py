@@ -6,12 +6,11 @@ persisted to plan_notifications for the UI bell.
 import datetime
 from decimal import Decimal
 
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.planning import BudgetCategory, ExpenseRecord, PlanNotification, RecurringExpense
 from app.services.money import D, quantize
-
 
 LOW_BALANCE_THRESHOLD_PCT = Decimal("0.20")  # 20% of allocated amount
 
@@ -48,7 +47,7 @@ async def check_low_balance(
 
 async def check_upcoming_expenses(db: AsyncSession, plan_id: str, today: datetime.date | None = None) -> list[PlanNotification]:
     if today is None:
-        today = datetime.datetime.now(datetime.timezone.utc).date()
+        today = datetime.datetime.now(datetime.UTC).date()
     recs = (await db.execute(select(RecurringExpense).where(RecurringExpense.plan_id == plan_id))).scalars().all()
     alerts: list[PlanNotification] = []
     for r in recs:

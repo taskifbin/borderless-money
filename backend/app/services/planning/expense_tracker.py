@@ -1,9 +1,8 @@
 """Expense tracking — recipient-only logging, optional receipt, deterministic aggregation."""
-import os
 from pathlib import Path
 from uuid import uuid4
 
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.planning import ExpenseRecord, FinancialPlan

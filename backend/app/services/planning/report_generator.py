@@ -3,10 +3,9 @@
 Generates per-category: planned, spent, remaining, utilization %, and overall totals.
 Plain-language summary is template-driven; no LLM needed for numbers (LLM may paraphrase).
 """
-from decimal import Decimal, ROUND_HALF_UP
-from typing import List
+from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.planning import BudgetCategory, ExpenseRecord, FinancialPlan
@@ -92,9 +91,7 @@ def _summary_en(rows: list[dict], total_planned: Decimal, total_spent: Decimal, 
         pct = r["utilization_pct"]
         if pct == 0:
             parts.append(f"{r['name']} remains untouched")
-        elif pct < 50:
-            parts.append(f"{pct:.0f}% of {r['name']} used")
-        elif pct < 90:
+        elif pct < 50 or pct < 90:
             parts.append(f"{pct:.0f}% of {r['name']} used")
         elif pct <= 100:
             parts.append(f"{r['name']} is almost fully used ({pct:.0f}%)")

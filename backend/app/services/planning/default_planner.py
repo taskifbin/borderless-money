@@ -6,9 +6,9 @@ All amounts are server-computed via allocate_amounts (largest-remainder, exact D
 """
 import re
 from decimal import Decimal
-from typing import List
 
 from app.services.money import D, quantize
+
 from .ai_planner import allocate_amounts
 
 BASELINE = [
@@ -47,7 +47,7 @@ def _parse_amount(prompt: str, monthly_hint: Decimal | None) -> Decimal | None:
     return None
 
 
-def _detect_cats(prompt: str) -> List[tuple[str, str, int, str, str]]:
+def _detect_cats(prompt: str) -> list[tuple[str, str, int, str, str]]:
     p = prompt.lower()
     has_construction = any(k in p for k in ["construction", "building", "বাড়ি", "নির্মাণ", "ghor", "house project", "ঘর তৈরি"])
     has_debt = any(k in p for k in ["debt", "loan", "ঋণ", "ধার", "rinn"])

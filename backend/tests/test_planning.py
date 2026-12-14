@@ -140,9 +140,11 @@ class TestBaselineGuardrails(unittest.TestCase):
         cats = _enforce_floors(cats)
         hh = next(c for c in cats if c["name_en"] == "Household Expenses")
         self.assertEqual(hh["percentage"], 30)
-        # donor Education should have been reduced
+        # donor Education should have been reduced proportionally (not gutted to 30 exactly, but <50 and >20)
         edu = next(c for c in cats if c["name_en"] == "Education")
-        self.assertEqual(edu["percentage"], 30)
+        self.assertLess(edu["percentage"], 50)
+        self.assertGreaterEqual(edu["percentage"], 20)
+        self.assertEqual(sum(c["percentage"] for c in cats), 100)
         # Missing floors are now auto-added, not rejected
         cats2 = _enforce_floors([{"name_en": "Education", "percentage": 50, "name_bn": "x", "rationale_en": "x", "rationale_bn": "x"}])
         self.assertIn("Household Expenses", [c["name_en"] for c in cats2])
