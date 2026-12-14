@@ -23,7 +23,8 @@ class FinancialPlan(Base):
     plan_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     corridor_id: Mapped[str] = mapped_column(String(64), nullable=False, default="uae_bd")
     sender_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
-    recipient_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
+    recipient_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
+    recipient_email: Mapped[str | None] = mapped_column(String(255), nullable=True)  # invite email when user not yet registered
     monthly_expected_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="BDT")
     consent_status: Mapped[str] = mapped_column(String(20), nullable=False, default="PENDING")  # PENDING|ACTIVE|REVOKED

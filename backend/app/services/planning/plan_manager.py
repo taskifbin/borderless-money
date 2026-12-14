@@ -39,7 +39,8 @@ async def create_plan(
     *,
     corridor_id: str,
     sender_id: int,
-    recipient_id: int,
+    recipient_id: int | None,
+    recipient_email: str | None = None,
     monthly_expected_amount,
     currency: str,
     categories: List[dict],
@@ -49,13 +50,16 @@ async def create_plan(
         raise ValueError("monthly_expected_amount must be positive")
     validate_allocations(categories)
 
+    # If no recipient, solo-budget mode → auto ACTIVE (no joint consent needed)
+    consent = "PENDING" if recipient_id is not None or recipient_email else "ACTIVE"
     plan = FinancialPlan(
         corridor_id=corridor_id,
         sender_id=sender_id,
         recipient_id=recipient_id,
+        recipient_email=recipient_email.lower().strip() if recipient_email else None,
         monthly_expected_amount=_quantize_money(monthly_d, currency),
         currency=currency.upper(),
-        consent_status="PENDING",
+        consent_status=consent,
     )
     db.add(plan)
     await db.flush()  # get plan_id

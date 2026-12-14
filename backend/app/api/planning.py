@@ -34,7 +34,7 @@ class AllocationIn(BaseModel):
 
 class CreatePlanIn(BaseModel):
     corridor_id: str = Field(default="uae_bd", max_length=64)
-    recipient_email: str = Field(..., description="Recipient user email (must exist)")
+    recipient_email: Optional[str] = Field(default=None, description="Recipient user email (optional — leave blank for personal/solo budget)")
     monthly_expected_amount: float = Field(..., gt=0)
     currency: str = Field(default="BDT", max_length=3)
     categories: List[AllocationIn]
@@ -61,11 +61,20 @@ async def _get_plan_or_404(plan_id: str, db: AsyncSession) -> FinancialPlan:
 
 
 def _ensure_participant(plan: FinancialPlan, user: User) -> str:
-    """Return role SENDER/RECIPIENT or raise 403 if not participant."""
+    """Return role SENDER/RECIPIENT or raise 403 if not participant.
+    Solo-budget (recipient_id is None) → sender is owner; invite email can claim via matching email.
+    """
     if user.id == plan.sender_id:
         return "SENDER"
-    if user.id == plan.recipient_id:
+    if plan.recipient_id is not None and user.id == plan.recipient_id:
         return "RECIPIENT"
+    # Invite-by-email: if plan has recipient_email and current user email matches, allow as RECIPIENT
+    if plan.recipient_email and user.email.lower() == plan.recipient_email.lower():
+        return "RECIPIENT"
+    if plan.recipient_id is None and plan.recipient_email is None:
+        # Solo plan — only sender is participant; but allow any authenticated user to view if they are sender logic above already
+        # For solo, sender is already returned; otherwise deny
+        pass
     raise HTTPException(status_code=403, detail="Not a participant of this plan")
 
 
@@ -76,20 +85,33 @@ async def create_plan(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    # Resolve recipient by email
-    result = await db.execute(select(User).where(User.email == payload.recipient_email.lower().strip()))
-    recipient = result.scalars().first()
-    if not recipient:
-        raise HTTPException(status_code=404, detail="Recipient user not found")
-    if recipient.id == current_user.id:
-        raise HTTPException(status_code=400, detail="Sender and recipient must be different users")
+    # Recipient is optional — solo budget mode when blank
+    recipient_email_raw = (payload.recipient_email or "").strip()
+    recipient = None
+    recipient_id = None
+    invite_email = None
+    if recipient_email_raw:
+        # normalize
+        lower = recipient_email_raw.lower()
+        if lower == current_user.email.lower():
+            raise HTTPException(status_code=400, detail="Sender and recipient must be different users")
+        result = await db.execute(select(User).where(User.email == lower))
+        recipient = result.scalars().first()
+        if recipient:
+            recipient_id = recipient.id
+            invite_email = lower
+        else:
+            # Invite by email — user not yet registered, store invite email and keep recipient_id null (PENDING invite)
+            invite_email = lower
+            # Not an error anymore — plan can be created without existing user
 
     cats = [{"name": c.name, "allocated_percentage": c.allocated_percentage} for c in payload.categories]
     plan = await pm.create_plan(
         db,
         corridor_id=payload.corridor_id,
         sender_id=current_user.id,
-        recipient_id=recipient.id,
+        recipient_id=recipient_id,
+        recipient_email=invite_email,
         monthly_expected_amount=payload.monthly_expected_amount,
         currency=payload.currency,
         categories=cats,
@@ -116,9 +138,10 @@ async def create_plan(
 
 @router.get("/plans")
 async def list_plans(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(FinancialPlan).where((FinancialPlan.sender_id == current_user.id) | (FinancialPlan.recipient_id == current_user.id)).order_by(FinancialPlan.created_at.desc()))
+    from sqlalchemy import or_
+    result = await db.execute(select(FinancialPlan).where(or_(FinancialPlan.sender_id == current_user.id, FinancialPlan.recipient_id == current_user.id, FinancialPlan.recipient_email == current_user.email.lower())).order_by(FinancialPlan.created_at.desc()))
     plans = result.scalars().all()
-    return [{"plan_id": p.plan_id, "corridor_id": p.corridor_id, "currency": p.currency, "monthly_expected_amount": float(p.monthly_expected_amount), "consent_status": p.consent_status, "sender_id": p.sender_id, "recipient_id": p.recipient_id, "created_at": p.created_at.isoformat()} for p in plans]
+    return [{"plan_id": p.plan_id, "corridor_id": p.corridor_id, "currency": p.currency, "monthly_expected_amount": float(p.monthly_expected_amount), "consent_status": p.consent_status, "sender_id": p.sender_id, "recipient_id": p.recipient_id, "recipient_email": p.recipient_email, "created_at": p.created_at.isoformat()} for p in plans]
 
 
 @router.get("/plans/{plan_id}")
@@ -127,20 +150,24 @@ async def get_plan(plan_id: str, current_user: User = Depends(get_current_user),
     role = _ensure_participant(plan, current_user)
     cats = await pm.get_categories(db, plan.plan_id)
 
-    # Expense visibility: only recipient or sender when ACTIVE can see aggregates; sender never sees individual records
+    # Expense visibility: recipient full, sender only aggregates when ACTIVE, solo sender sees own expenses
     include_expenses = False
     expenses_out = []
+    is_solo = plan.recipient_id is None and not plan.recipient_email
     if role == "RECIPIENT":
-        # Full control — show individual expense records
+        result = await db.execute(select(ExpenseRecord).where(ExpenseRecord.plan_id == plan_id).order_by(ExpenseRecord.recorded_at.desc()))
+        exps = result.scalars().all()
+        include_expenses = True
+        expenses_out = [{"expense_id": e.expense_id, "category_id": e.category_id, "amount": float(e.amount), "amount_exact": str(e.amount), "description": e.description, "receipt_url": e.receipt_url, "recorded_by": e.recorded_by, "recorded_at": e.recorded_at.isoformat()} for e in exps]
+    elif is_solo and role == "SENDER":
+        # Solo budget — sender owns expenses
         result = await db.execute(select(ExpenseRecord).where(ExpenseRecord.plan_id == plan_id).order_by(ExpenseRecord.recorded_at.desc()))
         exps = result.scalars().all()
         include_expenses = True
         expenses_out = [{"expense_id": e.expense_id, "category_id": e.category_id, "amount": float(e.amount), "amount_exact": str(e.amount), "description": e.description, "receipt_url": e.receipt_url, "recorded_by": e.recorded_by, "recorded_at": e.recorded_at.isoformat()} for e in exps]
     elif role == "SENDER" and plan.consent_status == "ACTIVE":
-        # Sender sees only aggregated flag, not individual records — list is omitted (surveillance guard)
         include_expenses = False
     else:
-        # PENDING/REVOKED sender sees no expenses at all
         include_expenses = False
 
     # Low-balance alerts generated on read for freshness
@@ -199,9 +226,14 @@ async def create_expense(
     _ensure_participant(plan, current_user)
     if plan.consent_status == "REVOKED":
         raise HTTPException(status_code=403, detail="Plan is revoked — expenses are frozen")
-    # Only recipient can log
-    if current_user.id != plan.recipient_id:
-        raise HTTPException(status_code=403, detail="Only the recipient can log expenses")
+    # Only recipient can log — solo plan allows sender
+    is_solo = plan.recipient_id is None and not plan.recipient_email
+    if is_solo:
+        if current_user.id != plan.sender_id:
+            raise HTTPException(status_code=403, detail="Only the owner can log expenses for a solo plan")
+    else:
+        if current_user.id != plan.recipient_id and not (plan.recipient_email and current_user.email.lower() == plan.recipient_email.lower()):
+            raise HTTPException(status_code=403, detail="Only the recipient can log expenses")
     # Validate category belongs to plan
     result = await db.execute(select(BudgetCategory).where(BudgetCategory.category_id == payload.category_id, BudgetCategory.plan_id == plan_id))
     cat = result.scalars().first()
@@ -240,8 +272,13 @@ async def upload_receipt(
 ):
     plan = await _get_plan_or_404(plan_id, db)
     _ensure_participant(plan, current_user)
-    if current_user.id != plan.recipient_id:
-        raise HTTPException(status_code=403, detail="Only recipient can upload receipts")
+    is_solo = plan.recipient_id is None and not plan.recipient_email
+    if is_solo:
+        if current_user.id != plan.sender_id:
+            raise HTTPException(status_code=403, detail="Only owner can upload receipts for solo plan")
+    else:
+        if current_user.id != plan.recipient_id and not (plan.recipient_email and current_user.email.lower() == plan.recipient_email.lower()):
+            raise HTTPException(status_code=403, detail="Only recipient can upload receipts")
     if plan.consent_status == "REVOKED":
         raise HTTPException(status_code=403, detail="Plan is revoked")
 

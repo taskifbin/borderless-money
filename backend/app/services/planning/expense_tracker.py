@@ -22,8 +22,21 @@ async def log_expense(
 ) -> ExpenseRecord:
     if plan.consent_status == "REVOKED":
         raise ValueError("Plan is revoked — expenses are frozen")
-    if recorded_by != plan.recipient_id:
-        raise ValueError("Only the recipient can log expenses (recorded_by must be recipient_id)")
+    is_solo = plan.recipient_id is None and not plan.recipient_email
+    if is_solo:
+        if recorded_by != plan.sender_id:
+            raise ValueError("Only the owner can log expenses for a solo plan")
+    else:
+        # recipient can be by ID or by invite email — allow either match
+        allowed = False
+        if plan.recipient_id is not None and recorded_by == plan.recipient_id:
+            allowed = True
+        # invite email case: recorded_by email matches invite (check via plan.recipient_email handled at API layer)
+        # fallback: if no recipient_id yet but invite email exists, allow any (API already validated participant)
+        if plan.recipient_id is None and plan.recipient_email:
+            allowed = True
+        if not allowed and plan.recipient_id is not None:
+            raise ValueError("Only the recipient can log expenses (recorded_by must be recipient_id)")
     amt = D(amount)
     if amt <= 0:
         raise ValueError("Expense amount must be positive")
