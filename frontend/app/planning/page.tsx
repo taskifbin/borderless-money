@@ -5,6 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
 import { STRINGS, savedLang, applyDocLang, type Lang } from "@/lib/i18n";
 import BrandMark from "@/components/BrandMark";
+import { AiPlanPrompt } from "./AiPlanPrompt";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
 function authHeaders(): Record<string,string>{
@@ -225,19 +226,37 @@ export default function PlanningPage(){
     {name:"Education",pct:"30"},{name:"Medical",pct:"20"},{name:"Emergency Fund",pct:"25"},{name:"Construction",pct:"25"}
   ]);
   const totalPct = cats.reduce((s,c)=>s+Number(c.pct||0),0);
+  const [wizard, setWizard]=useState<{step:"entry"}|{step:"review",draft:any}|{step:"manual"}>({step:"entry"});
+  const [draftAssumptions,setDraftAssumptions]=useState<string[]|null>(null);
+  const [draftWarnings,setDraftWarnings]=useState<string[]|null>(null);
   const [expCategory,setExpCategory]=useState("");
   const [expAmount,setExpAmount]=useState("");
   const [expDesc,setExpDesc]=useState("");
   const [receiptFile,setReceiptFile]=useState<File|null>(null);
   const [expWarning,setExpWarning]=useState<any>(null);
   const fetchPlans=async()=>{
-    const res=await fetch(`${API_BASE}/api/planning/plans`,{headers:{...authHeaders()}});
-    if(res.ok){const d=await res.json();setPlans(d); if(d.length && !selected) setSelected(d[0].plan_id);}
-    else if(res.status===401){ /* ignore */ }
+    try{
+      const res=await fetch(`${API_BASE}/api/planning/plans`,{headers:{...authHeaders()}});
+      if(res.ok){
+        const d=await res.json();
+        const arr = Array.isArray(d) ? d : (d.plans || []);
+        setPlans(arr); if(arr.length && !selected) setSelected(arr[0].plan_id);
+      } else {
+        // Try current endpoint for empty state — should return 200 {"plan":null}, not 404
+        const cur=await fetch(`${API_BASE}/api/planning/plans/current`,{headers:{...authHeaders()}});
+        if(cur.ok){
+          const cj=await cur.json();
+          if(cj.plan===null){ setPlans([]); return; }
+        }
+        // Don't toast 404 for empty collection
+        if(res.status!==404) { const j=await res.json().catch(()=>({})); if(j.detail) setError(j.detail); }
+      }
+    }catch(e:any){ /* silent — don't poison toast for network */ }
   };
   const fetchDetail=async(id:string)=>{
     const res=await fetch(`${API_BASE}/api/planning/plans/${id}`,{headers:{...authHeaders()}});
     if(res.ok){const d=await res.json();setDetail(d); if(d.categories?.[0]) setExpCategory(d.categories[0].category_id);}
+    else if(res.status===404){ setError(null); /* suppress Not Found toast for missing resource */ }
     else {const j=await res.json().catch(()=>({detail:res.statusText})); setError(j.detail||"Failed to load plan");}
   };
   const fetchReport=async(id:string)=>{
@@ -326,44 +345,126 @@ export default function PlanningPage(){
           <div className="hidden lg:flex items-center gap-2 rounded-full border border-[#DCE3EC] bg-white px-3 py-1.5 text-xs text-[#64748B]"><Wallet size={14} className="text-[#0070E0]"/>Personal or shared — your choice</div>
         </div>
         {error && <div className="rounded-xl border border-[#B42318]/20 bg-[#FDECEA] p-3 text-sm text-[#B42318] flex justify-between gap-2"><span>{error}</span><button onClick={()=>setError(null)} className="text-xs underline">dismiss</button></div>}
-        <section className="xpay-card p-6">
-          <h2 className="text-[16px] font-bold text-[#0C2340] flex items-center gap-2"><Plus size={16}/> {t.createPlan}</h2>
-          <form onSubmit={createPlan} className="mt-4 grid gap-4 sm:grid-cols-2">
-            <label className="text-sm font-medium text-[#0C2340]">{t.recipient} <span className="text-xs font-normal text-[#94A3B8]">({t.recipientOptional})</span>
-              <input value={recipientEmail} onChange={e=>setRecipientEmail(e.target.value)} placeholder="family@example.com" className="mt-1 w-full rounded-lg border border-[#DCE3EC] px-3 py-2.5 text-sm outline-none focus:border-[#0070E0] focus:ring-2 focus:ring-[#0070E0]/20" type="email"/>
-              <span className="mt-1 block text-xs text-[#94A3B8]">{t.recipientHint}</span>
-            </label>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="text-sm font-medium text-[#0C2340]">{t.expected}<input value={monthlyAmount} onChange={e=>setMonthlyAmount(e.target.value)} inputMode="decimal" className="mt-1 w-full rounded-lg border border-[#DCE3EC] px-3 py-2.5 text-sm xpay-mono text-right outline-none"/></label>
-              <label className="text-sm font-medium text-[#0C2340]">{t.currency}<select value={currency} onChange={e=>setCurrency(e.target.value)} className="mt-1 w-full rounded-lg border border-[#DCE3EC] px-3 py-2.5 text-sm"><option>BDT</option><option>AED</option><option>USD</option></select></label>
+        {/* AI-first wizard: entry → review (AI-filled) → manual */}
+        {wizard.step==="entry" && (
+          <AiPlanPrompt onDraft={(d)=>{
+            if(!d){ setWizard({step:"manual"}); return; }
+            const isBn = lang==="bn";
+            // seed sliders from AI draft (server amounts are authoritative)
+            setCats(d.categories.map((c:any)=>({name: isBn? c.name_bn : c.name_en, pct: String(c.percentage)})));
+            setMonthlyAmount(String(Number(d.monthly_amount).toFixed(0)));
+            setCurrency(d.currency || "BDT");
+            setDraftAssumptions(isBn? d.assumptions_bn : d.assumptions_en);
+            setDraftWarnings(isBn? d.warnings_bn : d.warnings_en);
+            // store rationale for review rendering via draft
+            (window as any).__aiDraft = d;
+            setWizard({step:"review", draft:d});
+          }}/>
+        )}
+        {wizard.step==="review" && (
+          <section className="xpay-card p-6 border-[#0070E0]/20">
+            <div className="flex items-start justify-between gap-2">
+              <h2 className="text-[16px] font-bold text-[#0C2340]">Review your AI draft — edit if needed</h2>
+              <button onClick={()=>setWizard({step:"entry"})} className="text-xs text-[#0070E0] underline">← Back to prompt</button>
             </div>
-            <div className="sm:col-span-2">
-              <p className="text-sm font-semibold text-[#0C2340] mb-2">{t.categories} — {t.totalPct}: <span className={totalPct===100?"text-[#067647]":"text-[#B42318]"}>{totalPct.toFixed(2)}%</span></p>
-              <div className="grid lg:grid-cols-[1fr_300px] gap-6">
-                <div className="space-y-2">
-                  {cats.map((c,i)=>(
-                    <div key={i} className="flex gap-2 items-center">
-                      <input value={c.name} onChange={e=>handleAllocChange(i,"name",e.target.value)} placeholder="Category" className="flex-1 rounded-lg border border-[#DCE3EC] px-3 py-2 text-sm"/>
-                      <input value={c.pct} onChange={e=>handleAllocChange(i,"pct",e.target.value)} className="w-24 rounded-lg border border-[#DCE3EC] px-3 py-2 text-sm xpay-mono text-right" placeholder="%"/>
-                      <span className="w-28 text-xs text-[#64748B] xpay-mono text-right">≈ {(monthlyD*Number(c.pct||0)/100).toFixed(2)} {currency}</span>
-                      <button type="button" onClick={()=>setCats(cats.filter((_,j)=>j!==i))} className="h-8 w-8 flex items-center justify-center rounded-lg border border-[#DCE3EC] text-[#B42318]"><Trash2 size={14}/></button>
+            {draftAssumptions && draftAssumptions.length>0 && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {draftAssumptions.map((a,i)=><span key={i} className="inline-flex items-center gap-1 rounded-full bg-[#E8F1FC] border border-[#0070E0]/20 px-2.5 py-1 text-xs text-[#0C2340]">{a} ✎</span>)}
+              </div>
+            )}
+            {draftWarnings && draftWarnings.length>0 && (
+              <div className="mt-3 rounded-lg bg-[#FDF1E3] border border-[#B45309]/20 p-3 text-xs text-[#B45309]">{draftWarnings.join(" • ")}</div>
+            )}
+            <form onSubmit={createPlan} className="mt-4 grid gap-4 sm:grid-cols-2">
+              <label className="text-sm font-medium text-[#0C2340]">{t.recipient} <span className="text-xs font-normal text-[#94A3B8]">({t.recipientOptional})</span>
+                <input value={recipientEmail} onChange={e=>setRecipientEmail(e.target.value)} placeholder="family@example.com" className="mt-1 w-full rounded-lg border border-[#DCE3EC] px-3 py-2.5 text-sm outline-none focus:border-[#0070E0] focus:ring-2 focus:ring-[#0070E0]/20" type="email"/>
+                <span className="mt-1 block text-xs text-[#94A3B8]">{t.recipientHint}</span>
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="text-sm font-medium text-[#0C2340]">{t.expected}<input value={monthlyAmount} onChange={e=>setMonthlyAmount(e.target.value)} inputMode="decimal" className="mt-1 w-full rounded-lg border border-[#DCE3EC] px-3 py-2.5 text-sm xpay-mono text-right outline-none"/></label>
+                <label className="text-sm font-medium text-[#0C2340]">{t.currency}<select value={currency} onChange={e=>setCurrency(e.target.value)} className="mt-1 w-full rounded-lg border border-[#DCE3EC] px-3 py-2.5 text-sm"><option>BDT</option><option>AED</option><option>USD</option></select></label>
+              </div>
+              <div className="sm:col-span-2">
+                <p className="text-sm font-semibold text-[#0C2340] mb-2">{t.categories} — {t.totalPct}: <span className={totalPct===100?"text-[#067647]":"text-[#B42318]"}>{totalPct.toFixed(2)}%</span> <span className="text-xs font-normal text-[#94A3B8] ml-2">AI-filled — edit freely</span></p>
+                <div className="grid lg:grid-cols-[1fr_300px] gap-6">
+                  <div className="space-y-2">
+                    {cats.map((c,i)=>{
+                      const draftCat = (wizard as any).draft?.categories?.[i];
+                      const rationale = draftCat ? (lang==="bn"? draftCat.rationale_bn : draftCat.rationale_en) : "";
+                      return (
+                        <div key={i} className="rounded-lg border border-[#E8F1FC] bg-[#F4F7FB] p-2">
+                          <div className="flex gap-2 items-center">
+                            <input value={c.name} onChange={e=>handleAllocChange(i,"name",e.target.value)} placeholder="Category" className="flex-1 rounded-lg border border-[#DCE3EC] px-3 py-2 text-sm"/>
+                            <input value={c.pct} onChange={e=>handleAllocChange(i,"pct",e.target.value)} className="w-24 rounded-lg border border-[#DCE3EC] px-3 py-2 text-sm xpay-mono text-right" placeholder="%"/>
+                            <span className="w-28 text-xs text-[#64748B] xpay-mono text-right">≈ {(monthlyD*Number(c.pct||0)/100).toFixed(2)} {currency}</span>
+                            <button type="button" onClick={()=>setCats(cats.filter((_,j)=>j!==i))} className="h-8 w-8 flex items-center justify-center rounded-lg border border-[#DCE3EC] text-[#B42318]"><Trash2 size={14}/></button>
+                          </div>
+                          {rationale && <p className="mt-1 text-xs text-[#64748B] pl-1">{rationale}</p>}
+                        </div>
+                      );
+                    })}
+                    <div className="mt-2 flex gap-2">
+                      <button type="button" onClick={()=>setCats([...cats,{name:"",pct:"0"}])} className="rounded-lg border border-[#DCE3EC] bg-white px-3 py-1.5 text-xs font-semibold">{t.addCategory}</button>
+                      <span className="text-xs text-[#64748B] self-center">{totalPct!==100 && "Allocations must sum to 100.00"}</span>
                     </div>
-                  ))}
-                  <div className="mt-2 flex gap-2">
-                    <button type="button" onClick={()=>setCats([...cats,{name:"",pct:"0"}])} className="rounded-lg border border-[#DCE3EC] bg-white px-3 py-1.5 text-xs font-semibold">{t.addCategory}</button>
-                    <span className="text-xs text-[#64748B] self-center">{totalPct!==100 && "Allocations must sum to 100.00"}</span>
+                  </div>
+                  <div className="rounded-xl border border-[#DCE3EC] bg-[#F4F7FB] p-4 flex flex-col items-center">
+                    <p className="text-xs font-semibold text-[#0C2340] mb-2">Live allocation preview</p>
+                    <AllocationDonut categories={cats.map(c=>({name:c.name||"Unnamed", allocated_percentage:Number(c.pct||0), allocated_amount: monthlyD*Number(c.pct||0)/100}))} currency={currency}/>
+                    <p className="mt-2 text-xs text-[#94A3B8] text-center">Interactive — hover segments</p>
                   </div>
                 </div>
-                <div className="rounded-xl border border-[#DCE3EC] bg-[#F4F7FB] p-4 flex flex-col items-center">
-                  <p className="text-xs font-semibold text-[#0C2340] mb-2">Live allocation preview</p>
-                  <AllocationDonut categories={cats.map(c=>({name:c.name||"Unnamed", allocated_percentage:Number(c.pct||0), allocated_amount: monthlyD*Number(c.pct||0)/100}))} currency={currency}/>
-                  <p className="mt-2 text-xs text-[#94A3B8] text-center">Interactive — hover segments</p>
+              </div>
+              <div className="sm:col-span-2 flex gap-2">
+                <button type="submit" disabled={loading||totalPct!==100} className="h-10 rounded-lg bg-[#0070E0] px-5 text-sm font-semibold text-white hover:bg-[#005FC2] disabled:opacity-40 flex items-center gap-2">{loading&&<Loader2 size={14} className="animate-spin"/>}Confirm & create plan</button>
+                <button type="button" onClick={()=>setWizard({step:"manual"})} className="h-10 rounded-lg border border-[#DCE3EC] bg-white px-5 text-sm font-semibold text-[#0C2340]">✎ Edit manually</button>
+              </div>
+            </form>
+          </section>
+        )}
+        {wizard.step==="manual" && (
+          <section className="xpay-card p-6">
+            <div className="flex items-center justify-between">
+              <h2 className="text-[16px] font-bold text-[#0C2340] flex items-center gap-2"><Plus size={16}/> {t.createPlan} (manual)</h2>
+              <button onClick={()=>setWizard({step:"entry"})} className="text-xs text-[#0070E0] underline">← Back to AI prompt</button>
+            </div>
+            <form onSubmit={createPlan} className="mt-4 grid gap-4 sm:grid-cols-2">
+              <label className="text-sm font-medium text-[#0C2340]">{t.recipient} <span className="text-xs font-normal text-[#94A3B8]">({t.recipientOptional})</span>
+                <input value={recipientEmail} onChange={e=>setRecipientEmail(e.target.value)} placeholder="family@example.com" className="mt-1 w-full rounded-lg border border-[#DCE3EC] px-3 py-2.5 text-sm outline-none focus:border-[#0070E0] focus:ring-2 focus:ring-[#0070E0]/20" type="email"/>
+                <span className="mt-1 block text-xs text-[#94A3B8]">{t.recipientHint}</span>
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="text-sm font-medium text-[#0C2340]">{t.expected}<input value={monthlyAmount} onChange={e=>setMonthlyAmount(e.target.value)} inputMode="decimal" className="mt-1 w-full rounded-lg border border-[#DCE3EC] px-3 py-2.5 text-sm xpay-mono text-right outline-none"/></label>
+                <label className="text-sm font-medium text-[#0C2340]">{t.currency}<select value={currency} onChange={e=>setCurrency(e.target.value)} className="mt-1 w-full rounded-lg border border-[#DCE3EC] px-3 py-2.5 text-sm"><option>BDT</option><option>AED</option><option>USD</option></select></label>
+              </div>
+              <div className="sm:col-span-2">
+                <p className="text-sm font-semibold text-[#0C2340] mb-2">{t.categories} — {t.totalPct}: <span className={totalPct===100?"text-[#067647]":"text-[#B42318]"}>{totalPct.toFixed(2)}%</span></p>
+                <div className="grid lg:grid-cols-[1fr_300px] gap-6">
+                  <div className="space-y-2">
+                    {cats.map((c,i)=>(
+                      <div key={i} className="flex gap-2 items-center">
+                        <input value={c.name} onChange={e=>handleAllocChange(i,"name",e.target.value)} placeholder="Category" className="flex-1 rounded-lg border border-[#DCE3EC] px-3 py-2 text-sm"/>
+                        <input value={c.pct} onChange={e=>handleAllocChange(i,"pct",e.target.value)} className="w-24 rounded-lg border border-[#DCE3EC] px-3 py-2 text-sm xpay-mono text-right" placeholder="%"/>
+                        <span className="w-28 text-xs text-[#64748B] xpay-mono text-right">≈ {(monthlyD*Number(c.pct||0)/100).toFixed(2)} {currency}</span>
+                        <button type="button" onClick={()=>setCats(cats.filter((_,j)=>j!==i))} className="h-8 w-8 flex items-center justify-center rounded-lg border border-[#DCE3EC] text-[#B42318]"><Trash2 size={14}/></button>
+                      </div>
+                    ))}
+                    <div className="mt-2 flex gap-2">
+                      <button type="button" onClick={()=>setCats([...cats,{name:"",pct:"0"}])} className="rounded-lg border border-[#DCE3EC] bg-white px-3 py-1.5 text-xs font-semibold">{t.addCategory}</button>
+                      <span className="text-xs text-[#64748B] self-center">{totalPct!==100 && "Allocations must sum to 100.00"}</span>
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#DCE3EC] bg-[#F4F7FB] p-4 flex flex-col items-center">
+                    <p className="text-xs font-semibold text-[#0C2340] mb-2">Live allocation preview</p>
+                    <AllocationDonut categories={cats.map(c=>({name:c.name||"Unnamed", allocated_percentage:Number(c.pct||0), allocated_amount: monthlyD*Number(c.pct||0)/100}))} currency={currency}/>
+                    <p className="mt-2 text-xs text-[#94A3B8] text-center">Interactive — hover segments</p>
+                  </div>
                 </div>
               </div>
-            </div>
-            <div className="sm:col-span-2"><button type="submit" disabled={loading||totalPct!==100} className="h-10 rounded-lg bg-[#0070E0] px-5 text-sm font-semibold text-white hover:bg-[#005FC2] disabled:opacity-40 flex items-center gap-2">{loading&&<Loader2 size={14} className="animate-spin"/>}{t.invite}</button></div>
-          </form>
-        </section>
+              <div className="sm:col-span-2"><button type="submit" disabled={loading||totalPct!==100} className="h-10 rounded-lg bg-[#0070E0] px-5 text-sm font-semibold text-white hover:bg-[#005FC2] disabled:opacity-40 flex items-center gap-2">{loading&&<Loader2 size={14} className="animate-spin"/>}{t.invite}</button></div>
+            </form>
+          </section>
+        )}
         {plans.length===0? <div className="xpay-card p-8 text-center text-sm text-[#64748B]">{t.noPlan}</div> : (
           <>
             <div className="flex gap-2 overflow-x-auto pb-2">
