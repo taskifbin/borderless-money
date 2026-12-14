@@ -68,6 +68,21 @@ async def attach_recipient(db: AsyncSession, plan: FinancialPlan, recipient_user
     return plan
 
 
+async def detach_recipient(db: AsyncSession, plan: FinancialPlan) -> FinancialPlan:
+    """Cancel pending invite — only while PENDING, preserves consent when ACTIVE."""
+    if plan.consent_status != CONSENT_PENDING:
+        raise ValueError("Can only cancel while pending — consent already exchanged")
+    # Preserve that sender was owner: clear recipient
+    plan.recipient_id = None
+    plan.recipient_email = None
+    plan.consent_status = CONSENT_ACTIVE
+    consent = PlanConsent(plan_id=plan.plan_id, user_id=plan.sender_id, role="SENDER", action="CANCELLED")
+    db.add(consent)
+    await db.commit()
+    await db.refresh(plan)
+    return plan
+
+
 async def get_consent_history(db: AsyncSession, plan_id: str) -> list[PlanConsent]:
     result = await db.execute(select(PlanConsent).where(PlanConsent.plan_id == plan_id).order_by(PlanConsent.timestamp))
     return list(result.scalars().all())

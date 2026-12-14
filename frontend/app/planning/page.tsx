@@ -331,6 +331,16 @@ export default function PlanningPage(){
       await fetchPlans();
     }catch(e:any){setError(e.message);}
   };
+  const handleCancelInvite=async()=>{
+    if(!selected) return;
+    setError(null);
+    try{
+      const res=await fetch(`${API_BASE}/api/planning/plans/${selected}/recipient`,{method:"DELETE",headers:{...authHeaders()}});
+      if(!res.ok){const er=await res.json().catch(()=>({detail:res.statusText})); throw new Error(er.detail||"Cancel failed");}
+      await fetchDetail(selected);
+      await fetchPlans();
+    }catch(e:any){setError(e.message);}
+  };
   const handleAllocChange=(idx:number,field:string,val:string)=>{
     const nd=[...cats]; (nd[idx] as any)[field]=val; setCats(nd);
   };
@@ -497,6 +507,12 @@ export default function PlanningPage(){
                       <input value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="wife@example.com" className="flex-1 rounded-lg border border-[#DCE3EC] px-3 py-2 text-sm" type="email"/>
                       <button onClick={handleInvite} className="rounded-lg bg-[#0070E0] px-4 py-2 text-sm font-semibold text-white hover:bg-[#005FC2]">Invite & share</button>
                     </div>
+                  </section>
+                )}
+                {!isSolo && detail.consent_status==="PENDING" && detail.role==="SENDER" && detail.recipient_email && (
+                  <section className="xpay-card p-4 border-[#B45309]/20 bg-[#FDF1E3]">
+                    <p className="text-xs text-[#B45309]">Invite sent to <span className="font-semibold">{detail.recipient_email}</span> — plan is PENDING and categories are hidden. Typo? Cancel to restore.</p>
+                    <button onClick={handleCancelInvite} className="mt-2 rounded-lg bg-white border border-[#B45309]/20 px-3 py-1.5 text-xs font-semibold text-[#B45309]">Cancel invite & restore</button>
                   </section>
                 )}
                 <section className="xpay-card p-6">
