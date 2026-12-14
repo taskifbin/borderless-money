@@ -147,6 +147,9 @@ class AgentState(TypedDict, total=False):
     transaction: dict | None
     explanation_log: list
     error: str | None
+    # Planning workflow — optional, deterministic
+    planning_intent: bool | None
+    planning_result: dict | None
 
 
 # ---------------------------------------------------------------- node funcs
@@ -537,6 +540,16 @@ def record_hold_node(state: AgentState) -> dict:
 
 def explain_decision_node(state: AgentState) -> dict:
     log = list(state.get("explanation_log", []))
+    # Planning override — plain-language summary from planning_node (deterministic)
+    if state.get("planning_result"):
+        pr = state["planning_result"]
+        log.append("Planning explanation generated deterministically — allocations are exact Decimal.")
+        return {
+            "explanation_log": log,
+            "explanation_en": pr.get("summary_en", ""),
+            "explanation_bn": pr.get("summary_bn", ""),
+            "explanation_meta": {"grounded": True, "llm_paraphrased": False, "planning": True},
+        }
     decision = state.get("decision", "CLEAR")
     if state.get("error"):
         log.append(f"Flow stopped: {state['error']}")
@@ -570,6 +583,59 @@ def uuid4_short() -> str:
     return _uuid.uuid4().hex[:12]
 
 
+def _is_planning_intent(text: str | None) -> bool:
+    if not text:
+        return False
+    t = text.lower()
+    keywords = ["budget", "plan", "planning", "allocation", "allocate", "expense", "household", "family budget", "monthly budget", "remittance allocation", "category", "report"]
+    return any(k in t for k in keywords)
+
+
+def planning_node(state: AgentState) -> dict:
+    """Deterministic planning summarizer — uses plan_manager/report_generator shapes, no LLM math."""
+    log = list(state.get("explanation_log", []))
+    text = state.get("text") or ""
+    # Deterministic tool call: mock allocation preview using money.py exact math for demo
+    from decimal import Decimal
+
+    from app.services.money import D, quantize
+
+    # Example deterministic preview: 1000 BDT across 4 categories
+    preview = []
+    for name, pct in [("Education", Decimal("30")), ("Medical", Decimal("20")), ("Emergency Fund", Decimal("25")), ("Construction", Decimal("25"))]:
+        amt = quantize(D(1000) * pct / D(100), "BDT")
+        preview.append({"name": name, "pct": float(pct), "amount": float(amt), "exact": str(amt)})
+    summary_en = (
+        "Family planning workflow: you can co-create a household budget with joint consent, "
+        "allocate expected remittances across categories using exact-Decimal math, and track "
+        "planned vs actual spending from voluntarily shared expenses. Your recipient controls "
+        "what is shared — no individual expense is visible to the sender without ACTIVE consent."
+    )
+    summary_bn = (
+        "পারিবারিক পরিকল্পনা: যৌথ সম্মতিতে বাজেট তৈরি, নির্ভুল দশমিক হিসাবে বরাদ্দ, "
+        "এবং স্বেচ্ছায় ভাগ করা খরচের ভিত্তিতে পরিকল্পিত বনাম প্রকৃত ব্যয় ট্র্যাক। "
+        "প্রাপকের সম্মতি ACTIVE না হলে প্রেরক পৃথক খরচ দেখতে পান না।"
+    )
+    log.append(f"Planning intent detected from text: '{text[:80]}' → preview allocations computed deterministically (Decimal).")
+    return {
+        "planning_intent": True,
+        "planning_result": {
+            "preview_allocations": preview,
+            "summary_en": summary_en,
+            "summary_bn": summary_bn,
+            "consent_required": True,
+            "read_only": True,
+        },
+        "explanation_log": log,
+    }
+
+
+def _route_after_parse(state: AgentState) -> str:
+    if _is_planning_intent(state.get("text")) and state.get("mode") == "quote":
+        return "planning"
+    return "score_routes"
+
+
 def _should_execute(state: AgentState) -> str:
     if state.get("mode") != "execute" or state.get("error"):
         return "explain"
@@ -581,6 +647,11 @@ def _should_execute(state: AgentState) -> str:
 # ---------------------------------------------------------------- runners
 def _run_sequential(state: AgentState) -> AgentState:
     state = {**state, **parse_intent_node(state)}
+    # Planning is an optional branch — deterministic, no money moves
+    if _is_planning_intent(state.get("text")) and state.get("mode") == "quote":
+        state = {**state, **planning_node(state)}
+        state = {**state, **explain_decision_node(state)}
+        return state
     state = {**state, **score_routes_node(state)}
     state = {**state, **check_compliance_node(state)}
     branch = _should_execute(state)
@@ -595,13 +666,18 @@ def _run_sequential(state: AgentState) -> AgentState:
 def _build_graph():
     workflow = StateGraph(AgentState)
     workflow.add_node("parse_intent", parse_intent_node)
+    workflow.add_node("planning", planning_node)
     workflow.add_node("score_routes", score_routes_node)
     workflow.add_node("check_compliance", check_compliance_node)
     workflow.add_node("execute", execute_node)
     workflow.add_node("record_hold", record_hold_node)
     workflow.add_node("explain_decision", explain_decision_node)
     workflow.set_entry_point("parse_intent")
-    workflow.add_edge("parse_intent", "score_routes")
+    workflow.add_conditional_edges(
+        "parse_intent", _route_after_parse,
+        {"planning": "planning", "score_routes": "score_routes"},
+    )
+    workflow.add_edge("planning", "explain_decision")
     workflow.add_edge("score_routes", "check_compliance")
     workflow.add_conditional_edges(
         "check_compliance", _should_execute,

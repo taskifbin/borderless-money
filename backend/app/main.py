@@ -44,6 +44,7 @@ from app import auth as auth_module
 from app import config
 from app.agent import orchestrator
 from app.api.docs import router as docs_router
+from app.api.planning import router as planning_router
 from app.db.database import get_db
 from app.models.user import User
 from app.services import compliance, gnn_risk, horizon, intent_parser, llm, metrics, quotes, routing_scorer, store
@@ -56,6 +57,7 @@ app = FastAPI(
 )
 # Live /docs module (YC pitch + whitepaper + dashboard) — PostgreSQL source of truth
 app.include_router(docs_router)
+app.include_router(planning_router)
 
 app.add_middleware(
     CORSMiddleware,
