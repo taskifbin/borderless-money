@@ -55,6 +55,7 @@ function TopBar({ lang, onLang, healthOk, onRetryHealth, scenario, onScenario, a
           <a href="/" className="flex items-center"><BrandMark /></a>
           <nav className="hidden sm:flex items-center gap-6 text-sm">
             <a href="/" className={`pb-1 font-medium transition border-b-2 ${active === "send" ? "border-[#0070E0] text-[#0C2340]" : "border-transparent text-[#64748B] hover:text-[#0C2340]"}`}>{t.navSend}</a>
+            <a href="/planning" className={`pb-1 font-medium transition border-b-2 ${active === "planning" ? "border-[#0070E0] text-[#0C2340]" : "border-transparent text-[#64748B] hover:text-[#0C2340]"}`}>Planning</a>
             <a href="/roi" className={`pb-1 font-medium transition border-b-2 ${active === "roi" ? "border-[#0070E0] text-[#0C2340]" : "border-transparent text-[#64748B] hover:text-[#0C2340]"}`}>{t.navRoi}</a>
             <a href="/savings" className={`pb-1 font-medium transition border-b-2 ${active === "savings" ? "border-[#0070E0] text-[#0C2340]" : "border-transparent text-[#64748B] hover:text-[#0C2340]"}`}>{t.navSavings}</a>
             {isAuthenticated && role === "admin" && (
@@ -114,6 +115,7 @@ function TopBar({ lang, onLang, healthOk, onRetryHealth, scenario, onScenario, a
         <div className="sm:hidden border-t border-[#DCE3EC] bg-white xpay-container py-3 space-y-3">
           <nav className="flex flex-col gap-2 text-sm">
             <a href="/" className={`font-medium ${active === "send" ? "text-[#0C2340] border-l-2 border-[#0070E0] pl-2" : "text-[#64748B]"}`}>{t.navSend}</a>
+            <a href="/planning" className={`font-medium ${active === "planning" ? "text-[#0C2340] border-l-2 border-[#0070E0] pl-2" : "text-[#64748B]"}`}>Planning</a>
             <a href="/roi" className={`font-medium ${active === "roi" ? "text-[#0C2340] border-l-2 border-[#0070E0] pl-2" : "text-[#64748B]"}`}>{t.navRoi}</a>
             <a href="/savings" className={`font-medium ${active === "savings" ? "text-[#0C2340] border-l-2 border-[#0070E0] pl-2" : "text-[#64748B]"}`}>{t.navSavings}</a>
             {isAuthenticated && role === "admin" && (

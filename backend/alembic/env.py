@@ -16,6 +16,14 @@ from app.core.config import settings
 from app.db.database import Base
 # Import all models so Alembic sees them for autogenerate
 from app.models.docs import DocsConfig, TeamMember  # noqa: F401
+from app.models.planning import (  # noqa: F401
+    BudgetCategory,
+    ExpenseRecord,
+    FinancialPlan,
+    PlanConsent,
+    PlanNotification,
+    RecurringExpense,
+)
 from app.models.savings import SavingsPlan  # noqa: F401
 from app.models.savings_payment import DpsInstallmentPayment  # noqa: F401
 from app.models.user import User  # noqa: F401
