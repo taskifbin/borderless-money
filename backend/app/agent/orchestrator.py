@@ -232,23 +232,45 @@ def score_routes_node(state: AgentState) -> dict:
     deadline = state.get("deadline_hours")
     corridor_code = state.get("corridor", corridor_cfg.DEFAULT_CORRIDOR)
 
-    # Via MCP (read-only, deterministic) with fallback to direct service
-    def _fallback():
+    # Via Corridors MCP (read-only, deterministic) with fallback to direct service
+    # Transport: Streamable HTTP at http://localhost:8002/mcp — matches existing pattern
+    # Server entry: python -m app.mcp.corridors_server
+    # Fallback: direct Python import — bit-identical via thin adapter
+    def _fallback_score_route():
+        # Bit-identical fallback: call the same thin adapter directly
+        try:
+            from app.mcp.corridors_server import score_route as _direct
+            return _direct(corridor_id=corridor_code, amount=str(amount), payout_method=payout, include_incentive=True)
+        except Exception:
+            # Ultimate fallback to routing_scorer if MCP module not importable
+            return {"routes": routing_scorer.score_routes(amount, payout, corridor_code=corridor_code, deadline_hours=deadline), "read_only": True}
+
+    # Prefer Corridors MCP score_route; fallback to legacy compare_remittance_routes for backward compat
+    def _fallback_legacy():
         return routing_scorer.score_routes(amount, payout, corridor_code=corridor_code, deadline_hours=deadline)
 
     mcp_result = _mcp_call_or_fallback(
-        "compare_remittance_routes",
-        {"amount": float(amount), "payout_method": payout, "corridor": corridor_code},
-        _fallback,
+        "score_route",
+        {"corridor_id": corridor_code, "amount": str(amount), "payout_method": payout, "include_incentive": True},
+        _fallback_score_route,
     )
-    # MCP returns {"routes": [...], "baseline": ...} or direct fallback returns list
+    # Normalize: Corridors MCP returns {"routes": [...]} with string Decimals; legacy returns {"routes":...} or list
     if isinstance(mcp_result, dict) and "routes" in mcp_result:
         routes = mcp_result["routes"]
+        # If routes contain string Decimals (corridors MCP), they remain; orchestrator works with both
         if deadline is not None:
-            # Deadline already filtered inside MCP; log same as direct path
             log.append(f"Deadline filter applied (via MCP): {len(routes)} route(s) arrive within {deadline:g}h.")
     else:
-        routes = mcp_result if isinstance(mcp_result, list) else _fallback()
+        # Try legacy MCP path before direct fallback (keeps old server working when corridors server down)
+        legacy = _mcp_call_or_fallback(
+            "compare_remittance_routes",
+            {"amount": float(amount), "payout_method": payout, "corridor": corridor_code},
+            _fallback_legacy,
+        )
+        if isinstance(legacy, dict) and "routes" in legacy:
+            routes = legacy["routes"]
+        else:
+            routes = legacy if isinstance(legacy, list) else _fallback_legacy()
 
     if deadline is not None and not any("routes" in str(mcp_result) for _ in []):
         # Keep original deadline log if not already logged via MCP
@@ -315,33 +337,118 @@ def check_compliance_node(state: AgentState) -> dict:
     else:
         recipient = _resolve_recipient(recipient, corr)
 
-    # --- Compliance screening via MCP (read-only) with fallback ---
-    def _fallback_screen():
+    # --- Compliance screening via Compliance MCP (read-only) with fallback ---
+    # Transport: Streamable HTTP at http://localhost:8003/mcp — same pattern as corridors
+    # Server entry: python -m app.mcp.compliance_server
+    # Tool registration: @mcp.tool() decorator (FastMCP)
+    # Fallback: direct imports — bit-identical via thin adapter
+    def _fallback_screen_ofac():
+        try:
+            from app.mcp.compliance_server import screen_ofac as _direct
+            return _direct(name=recipient, fuzzy=True, threshold=0.85)
+        except Exception:
+            return compliance.screen_party(recipient, role="recipient")
+
+    def _fallback_screen_transaction():
         return compliance.screen_transaction(sender["name"], recipient,
                                              entries=corridor_cfg.load_sanctions(corr["code"]))
 
-    mcp_screen = _mcp_call_or_fallback("screen_recipient", {"name": recipient}, _fallback_screen)
-    # Normalize MCP result shape vs direct compliance shape
-    if isinstance(mcp_screen, dict) and "result" in mcp_screen and "status" not in mcp_screen:
-        # MCP returns {"query": ..., "result": {"status": ..., "rationale": ...}}
-        screening_wrapped = mcp_screen["result"]
-        # Convert single-party result to transaction screening shape for downstream logic
+    # Prefer Compliance MCP screen_ofac; fallback to direct
+    mcp_screen_ofac = _mcp_call_or_fallback(
+        "screen_ofac",
+        {"name": recipient, "fuzzy": True, "threshold": 0.85},
+        _fallback_screen_ofac,
+    )
+    # Also fetch legacy screen_recipient for compatibility / deeper transaction screening
+    def _fallback_legacy_screen():
+        return compliance.screen_transaction(sender["name"], recipient,
+                                             entries=corridor_cfg.load_sanctions(corr["code"]))
+
+    mcp_screen_legacy = _mcp_call_or_fallback("screen_recipient", {"name": recipient}, _fallback_legacy_screen)
+
+    # Resolve screening from Compliance MCP screen_ofac if available
+    if isinstance(mcp_screen_ofac, dict) and "decision" in mcp_screen_ofac:
+        # Compliance MCP returns {decision: CLEAR/REVIEW/BLOCKED, matches, threshold_used}
+        dec = mcp_screen_ofac.get("decision", "CLEAR")
+        status_map = {"CLEAR": "CLEAR", "REVIEW": "FUZZY_MATCH_REVIEW", "BLOCKED": "BLOCKED"}
+        mapped = status_map.get(dec, "CLEAR")
+        # Build transaction screening shape for downstream logic
+        if mapped == "CLEAR":
+            screening = {
+                "ofac_match_status": "CLEAR",
+                "screened_parties": [{"role": "recipient", "name": recipient, "status": "CLEAR", "best_match": None}],
+            }
+        else:
+            # Use detailed match if available
+            matches = mcp_screen_ofac.get("matches", [])
+            bm = matches[0] if matches else {}
+            screening = {
+                "ofac_match_status": mapped,
+                "screened_parties": [
+                    {"role": "sender", "name": sender["name"], "status": "CLEAR", "best_match": None},
+                    {
+                        "role": "recipient",
+                        "name": recipient,
+                        "status": mapped,
+                        "best_match": {"name": bm.get("name"), "similarity": float(bm.get("score") or 0) if bm.get("score") else 0},
+                        "rationale": mcp_screen_ofac.get("rationale", {}),
+                    },
+                ],
+            }
+    elif isinstance(mcp_screen_ofac, dict) and "result" in mcp_screen_ofac and "status" not in mcp_screen_ofac:
+        screening_wrapped = mcp_screen_ofac["result"]
         if "ofac_match_status" not in screening_wrapped:
-            # Single party screen — wrap as transaction screening
             screening = {
                 "ofac_match_status": screening_wrapped.get("status", "CLEAR"),
                 "screened_parties": [screening_wrapped],
             }
         else:
             screening = screening_wrapped
-    elif isinstance(mcp_screen, dict) and "ofac_match_status" in mcp_screen:
-        screening = mcp_screen
+    elif isinstance(mcp_screen_legacy, dict) and "ofac_match_status" in mcp_screen_legacy:
+        screening = mcp_screen_legacy
+    elif isinstance(mcp_screen_ofac, dict) and "ofac_match_status" in mcp_screen_ofac:
+        screening = mcp_screen_ofac
     else:
-        screening = _fallback_screen()
+        screening = _fallback_screen_transaction()
+
+    # Compliance MCP: check BB incentive and risk score with fallback
+    payout_for_compliance = state.get("payout_method") or corr.get("default_payout", "BKASH")
+
+    def _fallback_incentive():
+        try:
+            from app.mcp.compliance_server import check_bb_incentive as _direct2
+            return _direct2(corridor_id=corr["code"], amount=str(amount), payout_method=payout_for_compliance, channel="formal")
+        except Exception:
+            return {"eligible": True, "incentive_amount": "0.00", "regulatory_basis": []}
+
+    def _fallback_risk():
+        try:
+            from app.mcp.compliance_server import risk_score as _direct3
+            return _direct3(sender_id=sender.get("id", "demo_sender"), recipient_id=recipient, amount=str(amount), corridor_id=corr["code"])
+        except Exception:
+            feats = gnn_risk.demo_features(scenario, amount, sender, recipient)
+            return gnn_risk.pre_settlement_check(feats, sender_id=sender.get("id", "demo_sender"), corridor=corr.get("geo_code", "AE->BD"))
+
+    # Call Compliance MCP for incentive and risk (results used for logging/audit, not decision override)
+    _incentive_mcp = _mcp_call_or_fallback(
+        "check_bb_incentive",
+        {"corridor_id": corr["code"], "amount": str(amount), "payout_method": payout_for_compliance, "channel": "formal"},
+        _fallback_incentive,
+    )
+    _risk_mcp = _mcp_call_or_fallback(
+        "risk_score",
+        {"sender_id": sender.get("id", "demo_sender"), "recipient_id": recipient, "amount": str(amount), "corridor_id": corr["code"]},
+        _fallback_risk,
+    )
 
     features = gnn_risk.demo_features(scenario, amount, sender, recipient)
     risk = gnn_risk.pre_settlement_check(features, sender_id=sender.get("id", "demo_sender"),
                                          corridor=corr.get("geo_code", "AE->BD"))
+    # If Compliance MCP risk_score returned deterministic model, prefer its score for audit trail but keep deterministic guardrail
+    if isinstance(_risk_mcp, dict) and "score" in _risk_mcp:
+        risk["mcp_score"] = _risk_mcp.get("score")
+        risk["mcp_model"] = _risk_mcp.get("model")
+        risk["mcp_decision"] = _risk_mcp.get("decision")
     log.append(
         f"Predictive RegTech: GNN risk {risk['gnn_risk_score']:.2f} ({risk['risk_band']}) — "
         f"{risk['ai_explanation']}"

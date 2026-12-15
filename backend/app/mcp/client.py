@@ -23,7 +23,35 @@ except ImportError:  # pragma: no cover
     ClientSession = None  # type: ignore
     streamablehttp_client = None  # type: ignore
 
-MCP_URL = "http://localhost:8001/mcp"
+import os
+
+MCP_URL = os.environ.get("MCP_SERVER_URL", "http://localhost:8001/mcp")
+# Ensure trailing /mcp if env is just host:port
+if MCP_URL and not MCP_URL.endswith("/mcp"):
+    if MCP_URL.endswith("/"):
+        MCP_URL = MCP_URL.rstrip("/") + "/mcp"
+    elif ":8001" in MCP_URL and "/mcp" not in MCP_URL:
+        MCP_URL = MCP_URL.rstrip("/") + "/mcp"
+CORRIDORS_MCP_URL = os.environ.get("CORRIDORS_MCP_URL", "http://localhost:8002/mcp")
+COMPLIANCE_MCP_URL = os.environ.get("COMPLIANCE_MCP_URL", "http://localhost:8003/mcp")
+
+# Map tool -> server URL for multi-server routing
+TOOL_URL_MAP = {
+    # corridors
+    "list_corridors": CORRIDORS_MCP_URL,
+    "score_route": CORRIDORS_MCP_URL,
+    "explain_route": CORRIDORS_MCP_URL,
+    # compliance
+    "screen_ofac": COMPLIANCE_MCP_URL,
+    "check_bb_incentive": COMPLIANCE_MCP_URL,
+    "risk_score": COMPLIANCE_MCP_URL,
+    # legacy (single server)
+    "get_corridor_fx_rate": MCP_URL,
+    "calculate_net_receive": MCP_URL,
+    "compare_remittance_routes": MCP_URL,
+    "screen_recipient": MCP_URL,
+    "search_regulatory_guidance": MCP_URL,
+}
 
 
 async def _list_tools_async(url: str = MCP_URL) -> list[dict]:
@@ -97,18 +125,22 @@ async def _call_tool_async(tool_name: str, arguments: dict, url: str = MCP_URL) 
             return {"result": str(result)}
 
 
-def call_tool(tool_name: str, arguments: dict, url: str = MCP_URL, timeout: int = 10) -> Any:
+def call_tool(tool_name: str, arguments: dict, url: str | None = None, timeout: int = 10) -> Any:
     """Sync helper to call a tool and return JSON result.
 
     Example:
         call_tool("get_corridor_fx_rate", {"send_currency": "AED", "receive_currency": "BDT"})
         call_tool("compare_remittance_routes", {"amount": 1000.0, "payout_method": "BKASH"})
+        call_tool("score_route", {"corridor_id": "uae_bd", "amount": "1000.00", "payout_method": "bkash"})
+    Auto-routes to the correct MCP server (8001/8002/8003) via TOOL_URL_MAP.
     """
+    if url is None:
+        url = TOOL_URL_MAP.get(tool_name, MCP_URL)
     if not MCP_AVAILABLE:
         return {"error": "mcp not installed; fallback to direct services", "tool": tool_name}
 
     async def _run():
-        return await _call_tool_async(tool_name, arguments, url)
+        return await _call_tool_async(tool_name, arguments, url)  # type: ignore[arg-type]
 
     try:
         return asyncio.run(_run())
@@ -145,6 +177,10 @@ def screen_recipient(name: str) -> Any:
 
 def search_regulatory_guidance(query: str) -> Any:
     return call_tool("search_regulatory_guidance", {"query": query})
+
+
+# Alias for test harness that expects mcp_client.call
+call = call_tool  # type: ignore
 
 
 if __name__ == "__main__":

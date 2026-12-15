@@ -1,0 +1,43 @@
+{
+  "mcpServers": {
+    "xpay-financial-intelligence": {
+      "command": "python",
+      "args": ["-m", "app.mcp.server"],
+      "cwd": "./backend",
+      "env": {
+        "PYTHONUNBUFFERED": "1"
+      }
+    },
+    "xpay-corridors": {
+      "command": "python",
+      "args": ["-m", "app.mcp.corridors_server"],
+      "cwd": "./backend",
+      "env": {
+        "PYTHONUNBUFFERED": "1",
+        "CORRIDORS_MCP_PORT": "8002"
+      }
+    },
+    "xpay-compliance": {
+      "command": "python",
+      "args": ["-m", "app.mcp.compliance_server"],
+      "cwd": "./backend",
+      "env": {
+        "PYTHONUNBUFFERED": "1",
+        "COMPLIANCE_MCP_PORT": "8003"
+      }
+    },
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "./backend/config/corridors"],
+      "description": "Inspect backend/config/corridors/*.json during corridor onboarding and validate JSON schema before restart. Workflow: agent reads ./backend/config/corridors/uae_bd.json via filesystem MCP to verify fee/FX changes, then calls xpay-corridors MCP list_corridors/score_route to confirm loader picks up new config without restart drift."
+    },
+    "github": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "env": {
+        "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"
+      },
+      "description": "Fetch PR context and reference xPay repo when generating compliance rationale in the explainer node. Used to pull PR diff and issue context for audit notes."
+    }
+  }
+}
