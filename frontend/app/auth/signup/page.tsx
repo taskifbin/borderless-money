@@ -1,20 +1,24 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { useLang } from "@/app/providers/LanguageProvider";
+import { useAuth } from "@/context/AuthContext";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
 
-export default function SignUpPage() {
+function SignUpContent() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const params = useSearchParams();
+  const next = params.get("next") || "/dashboard";
+  const { isAuthenticated, loading: authLoading } = useAuth();
   const { lang } = useLang();
   const isBn = lang==="bn";
   const t = {
@@ -27,6 +31,13 @@ export default function SignUpPage() {
     hasAccount: isBn ? "অ্যাকাউন্ট আছে?" : "Already have an account?",
     signin: isBn ? "সাইন ইন" : "Sign in",
   };
+  useEffect(() => {
+    if (!authLoading && isAuthenticated) {
+      const target = next && next.startsWith("/") ? next : "/dashboard";
+      router.replace(target);
+    }
+  }, [isAuthenticated, authLoading, next, router]);
+
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault(); setError(null);
     if (password !== confirm) { setError(isBn ? "পাসওয়ার্ড মিলছে না" : "Passwords do not match"); return; }
@@ -39,7 +50,8 @@ export default function SignUpPage() {
       localStorage.setItem("xpay_role", data.role);
       localStorage.setItem("xpay_email", data.email);
       document.cookie = `xpay_token=${data.access_token}; path=/; max-age=${60*60*24*7}`;
-      router.push("/dashboard");
+      // useEffect will redirect when isAuthenticated becomes true after reload or via context
+      window.location.href = next.startsWith("/") ? next : "/dashboard";
     } catch (err:any) { setError(err.message || "Signup failed"); }
     finally { setLoading(false); }
   };
@@ -58,5 +70,13 @@ export default function SignUpPage() {
         <p className="mt-6 text-center text-sm text-[var(--xpay-text-muted)]">{t.hasAccount} <Link href="/auth/signin" className="font-semibold text-[var(--xpay-primary)] hover:underline">{t.signin}</Link></p>
       </Card>
     </main>
+  );
+}
+
+export default function SignUpPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-slate-500">Loading...</div>}>
+      <SignUpContent />
+    </Suspense>
   );
 }

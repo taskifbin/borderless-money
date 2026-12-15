@@ -12,6 +12,7 @@ type LinkItem = { href: string; label: { en: string; bn: string }; external?: bo
 const LINKS: LinkItem[] = [
   { href: "/#how-it-works", label: { en: "How it Works", bn: "কীভাবে কাজ করে" }, external: true },
   { href: "/planning", label: { en: "Plan", bn: "প্ল্যান" } },
+  { href: "/savings", label: { en: "Savings", bn: "সঞ্চয়" } },
   { href: "/healthcare", label: { en: "Healthcare", bn: "স্বাস্থ্যসেবা" } },
   { href: "/insurance", label: { en: "Insurance", bn: "বীমা" } },
 ];

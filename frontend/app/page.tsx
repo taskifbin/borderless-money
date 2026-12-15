@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/Card";
 import TopNav from "@/components/TopNav";
 import { getQuote, getFxOverview } from "@/lib/api";
 import { useLang } from "@/app/providers/LanguageProvider";
+import { useAuth } from "@/context/AuthContext";
 import type { FxOverview } from "@/lib/types";
 
 function LiveEstimateCard({ fx }: { fx: FxOverview | null }) {
@@ -64,6 +65,7 @@ function LiveEstimateCard({ fx }: { fx: FxOverview | null }) {
 
 export default function Home() {
   const { lang } = useLang();
+  const { isAuthenticated } = useAuth();
   const [fx, setFx] = useState<FxOverview | null>(null);
   useEffect(()=>{ getFxOverview("uae_bd").then(setFx).catch(()=>{}); },[]);
 
@@ -81,7 +83,11 @@ export default function Home() {
             <p className="mt-6 text-[17px] leading-relaxed text-slate-600 max-w-xl">Send more home with transparent fees, real exchange rates, and intelligent routes that find more value in every transfer.</p>
             <p className="mt-6 text-xs font-medium text-[var(--xpay-text-muted)]"><span className="font-bold text-[var(--xpay-ink)]">Demo environment</span> · Quotes are simulated snapshots · Compare routes against live corridor config</p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <a href="/auth/signup" className="rounded-full bg-[var(--xpay-primary)] px-7 py-3.5 text-sm font-semibold text-white hover:bg-[var(--xpay-primary-hover)] shadow hover:-translate-y-px transition">Get Started — It&apos;s Free</a>
+              {isAuthenticated ? (
+                <Link href="/dashboard" className="rounded-full bg-[var(--xpay-primary)] px-7 py-3.5 text-sm font-semibold text-white hover:bg-[var(--xpay-primary-hover)] shadow hover:-translate-y-px transition">Go to Dashboard</Link>
+              ) : (
+                <Link href="/auth/signup" className="rounded-full bg-[var(--xpay-primary)] px-7 py-3.5 text-sm font-semibold text-white hover:bg-[var(--xpay-primary-hover)] shadow hover:-translate-y-px transition">Get Started — It&apos;s Free</Link>
+              )}
               <a href="#compare" className="rounded-full border border-[var(--xpay-border)] bg-white px-7 py-3.5 text-sm font-semibold text-[var(--xpay-ink)] hover:bg-[var(--xpay-bg-subtle)] transition">Compare Rates</a>
             </div>
             <p className="mt-3 text-xs text-slate-500">No account needed to compare. Quotes are simulated snapshots.</p>

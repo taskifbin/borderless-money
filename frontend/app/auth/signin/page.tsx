@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useState } from "react";
+import { Suspense, useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
@@ -12,7 +12,7 @@ function SignInContent() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const { login } = useAuth();
+  const { login, isAuthenticated, loading: authLoading } = useAuth() as any;
   const router = useRouter();
   const params = useSearchParams();
   const next = params.get("next") || "/dashboard";
@@ -27,9 +27,17 @@ function SignInContent() {
     noAccount: isBn ? "অ্যাকাউন্ট নেই?" : "Don't have an account?",
     signup: isBn ? "সাইন আপ" : "Sign up",
   };
+  // Redirect if already signed in — ONLY to next or /dashboard
+  useEffect(() => {
+    if (!authLoading && isAuthenticated) {
+      const target = next && next.startsWith("/") ? next : "/dashboard";
+      router.replace(target);
+    }
+  }, [isAuthenticated, authLoading, next, router]);
+
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault(); setError(null); setLoading(true);
-    try { await login(email, password); router.push(next.startsWith("/") ? next : "/dashboard"); }
+    try { await login(email, password); }
     catch (err: any) { setError(err.message || "Login failed"); }
     finally { setLoading(false); }
   };

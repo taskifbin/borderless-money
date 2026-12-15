@@ -60,11 +60,12 @@ export default function DashboardPage() {
           </Card>
         </div>
 
-        <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          <Link href="/planning" className="rounded-2xl border border-[var(--xpay-border)] bg-white p-6 hover:shadow-md transition"><Wallet className="text-[var(--xpay-primary)]" size={20}/><p className="mt-3 font-semibold text-[var(--xpay-ink)]">Planning</p></Link>
-          <Link href="/healthcare" className="rounded-2xl border border-[var(--xpay-border)] bg-white p-6 hover:shadow-md transition"><HeartPulse className="text-[var(--xpay-primary)]" size={20}/><p className="mt-3 font-semibold text-[var(--xpay-ink)]">Healthcare</p></Link>
-          <Link href="/insurance" className="rounded-2xl border border-[var(--xpay-border)] bg-white p-6 hover:shadow-md transition"><Shield className="text-[var(--xpay-primary)]" size={20}/><p className="mt-3 font-semibold text-[var(--xpay-ink)]">Insurance</p></Link>
-          <Link href="/fraud/review" className="rounded-2xl border border-[var(--xpay-border)] bg-white p-6 hover:shadow-md transition"><AlertTriangle className="text-[var(--xpay-primary)]" size={20}/><p className="mt-3 font-semibold text-[var(--xpay-ink)]">Fraud review</p></Link>
+        <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-5">
+          <Link href="/planning" className="rounded-2xl border border-[var(--xpay-border)] bg-white p-6 hover:shadow-md transition"><Wallet className="text-[var(--xpay-primary)]" size={20}/><p className="mt-3 font-semibold text-[var(--xpay-ink)]">{isBn ? "প্ল্যানিং" : "Planning"}</p></Link>
+          <Link href="/healthcare" className="rounded-2xl border border-[var(--xpay-border)] bg-white p-6 hover:shadow-md transition"><HeartPulse className="text-[var(--xpay-primary)]" size={20}/><p className="mt-3 font-semibold text-[var(--xpay-ink)]">{isBn ? "স্বাস্থ্যসেবা" : "Healthcare"}</p></Link>
+          <Link href="/insurance" className="rounded-2xl border border-[var(--xpay-border)] bg-white p-6 hover:shadow-md transition"><Shield className="text-[var(--xpay-primary)]" size={20}/><p className="mt-3 font-semibold text-[var(--xpay-ink)]">{isBn ? "বীমা" : "Insurance"}</p></Link>
+          <Link href="/savings" className="rounded-2xl border border-[var(--xpay-border)] bg-white p-6 hover:shadow-md transition"><PiggyBank className="text-[var(--xpay-primary)]" size={20}/><p className="mt-3 font-semibold text-[var(--xpay-ink)]">{isBn ? "ডিপিএস ও সঞ্চয়" : "DPS & Savings"}</p><p className="text-xs text-[var(--xpay-text-muted)] mt-1">{isBn ? "গ্রোথ ডিপিএস" : "Growth DPS"}</p></Link>
+          <Link href="/fraud/review" className="rounded-2xl border border-[var(--xpay-border)] bg-white p-6 hover:shadow-md transition"><AlertTriangle className="text-[var(--xpay-primary)]" size={20}/><p className="mt-3 font-semibold text-[var(--xpay-ink)]">{isBn ? "প্রতারণা" : "Fraud review"}</p></Link>
         </div>
       </main>
     </div>
