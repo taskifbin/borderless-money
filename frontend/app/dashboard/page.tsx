@@ -15,17 +15,18 @@ export default function DashboardPage() {
   const router = useRouter();
   const isBn = lang==="bn";
   const [stats, setStats] = useState({ sent: "--", plans: 0, flags: 0 });
+  const [transfers, setTransfers] = useState<any[]>([]);
 
   useEffect(()=>{
     if (!loading && !isAuthenticated) router.push("/auth/signin?next=/dashboard");
   },[loading,isAuthenticated,router]);
 
   useEffect(()=>{
-    // fetch stats if available
     const base = process.env.NEXT_PUBLIC_API_BASE_URL || process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
     const token = typeof window!=="undefined" ? localStorage.getItem("xpay_token") : null;
     const headers: any = token ? { Authorization:`Bearer ${token}` } : {};
     fetch(`${base}/api/planning/plans`, { headers }).then(r=>r.ok?r.json():[]).then(d=> setStats(s=>({...s, plans: Array.isArray(d)?d.length:0}))).catch(()=>{});
+    fetch(`${base}/api/transfers`, { headers }).then(r=> r.ok ? r.json() : []).then(d=> { if(Array.isArray(d)) setTransfers(d.slice(0,5)); }).catch(()=>{});
   },[]);
 
   if (loading) return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
@@ -55,9 +56,22 @@ export default function DashboardPage() {
 
         <div className="mt-8">
           <h2 className="font-semibold text-[var(--xpay-ink)]">{isBn ? "সাম্প্রতিক কার্যকলাপ" : "Recent activity"}</h2>
-          <Card className="mt-3 p-6 text-center text-sm text-[var(--xpay-text-muted)]">
-            No transfers yet — <Link href="/#calculator" className="text-[var(--xpay-primary)] font-semibold hover:underline">send your first one →</Link>
-          </Card>
+          {transfers.length===0 ? (
+            <Card className="mt-3 p-6 text-center text-sm text-[var(--xpay-text-muted)]">
+              No transfers yet — <Link href="/#calculator" className="text-[var(--xpay-primary)] font-semibold hover:underline">send your first one →</Link>
+            </Card>
+          ) : (
+            <Card className="mt-3 p-4">
+              <div className="space-y-2">
+                {transfers.map((t:any)=>(
+                  <Link key={t.transfer_id} href={`/receipt/${t.transfer_id}`} className="flex justify-between items-center rounded-lg border border-[var(--xpay-border)] px-3 py-2 hover:bg-[var(--xpay-bg-subtle)]">
+                    <span className="text-sm font-medium text-[var(--xpay-ink)]">{t.reference_number} · {t.amount_sent} {t.currency_sent} → {t.amount_received} {t.currency_received}</span>
+                    <span className="text-xs text-[var(--xpay-text-muted)]">{new Date(t.created_at).toLocaleDateString()}</span>
+                  </Link>
+                ))}
+              </div>
+            </Card>
+          )}
         </div>
 
         <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-5">
