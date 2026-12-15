@@ -22,6 +22,18 @@ def _now_iso() -> str:
 
 @router.post("/execute")
 async def execute_transfer(payload: ExecuteIn, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    # Idempotency: if transfer already exists for this quote_id + user, return it immediately (before revalidation)
+    try:
+        if hasattr(store, "_transfers"):
+            for tx in store._transfers.values():  # type: ignore
+                if tx.get("quote_id") == payload.quote_id and tx.get("user_id") == current_user.id:
+                    return tx
+        if hasattr(store, "get_all_transfers"):
+            for t in store.get_all_transfers():
+                if t.get("quote_id") == payload.quote_id and t.get("user_id") == current_user.id:
+                    return t
+    except: pass
+
     # Validate quote belongs to user (via store, which is not user-scoped, so we check amount/route)
     quote, err = quotes.revalidate(payload.quote_id)
     if err:
@@ -31,28 +43,11 @@ async def execute_transfer(payload: ExecuteIn, current_user: User = Depends(get_
             raise HTTPException(status_code=409, detail=err)
         if err == "quote_already_used":
             # Idempotency: return existing transfer if exists
-            # Try to find transfer by quote_id
-            existing = None
-            # store.get_transfers not exists, iterate via store backend (file)
-            # For demo, try to find in store
             for tid, tx in getattr(store, "_transfers", {}).items() if hasattr(store, "_transfers") else []:
-                if tx.get("quote_id") == payload.quote_id:
-                    existing = tx
-                    break
-            if existing:
-                return existing
+                if tx.get("quote_id") == payload.quote_id and tx.get("user_id") == current_user.id:
+                    return tx
             raise HTTPException(status_code=409, detail=err)
         raise HTTPException(status_code=400, detail=err)
-    
-    # Idempotency check: if transfer already exists for this quote_id, return it
-    # Use store's transfers if available
-    try:
-        # Try to find existing transfer by quote_id in store
-        if hasattr(store, "get_all_transfers"):
-            for t in store.get_all_transfers():
-                if t.get("quote_id") == payload.quote_id and t.get("user_id") == current_user.id:
-                    return t
-    except: pass
 
     # Find selected route
     selected_name = quote.get("selected_route_name")
