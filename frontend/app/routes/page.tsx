@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { Check } from "lucide-react";
@@ -15,7 +15,8 @@ function authHeaders(): Record<string,string> {
   return t?{Authorization:`Bearer ${t}`}:{};
 }
 
-export default function RoutesPage(){
+function RoutesContent(){
+
   const { lang } = useLang();
   const { isAuthenticated } = useAuth();
   const params = useSearchParams();
@@ -44,24 +45,38 @@ export default function RoutesPage(){
 
   useEffect(()=>{
     const qid = quoteId || quoteIdParam;
-    if(!qid) return;
-    (async()=>{
-      try{
-        const res = await fetch(`${API_BASE}/api/quotes/${encodeURIComponent(qid)}`, { headers: {...authHeaders()}});
-        if(!res.ok) throw new Error((await res.json()).detail || `HTTP ${res.status}`);
-        const data = await res.json();
-        // quote store returns {quote_id, routes, amount, etc} or {routes}
-        // Normalize to have routes and quote_id
-        if(data.routes){
-          setQuote(data);
-        } else if(data.quote){
-          setQuote(data.quote);
-        } else {
-          setQuote(data);
-        }
-      }catch(e:any){ setError(e.message); }
-    })();
-  },[quoteId, quoteIdParam]);
+    const amountParam = params.get("amount");
+    if(qid){
+      (async()=>{
+        try{
+          const res = await fetch(`${API_BASE}/api/quotes/${encodeURIComponent(qid)}`, { headers: {...authHeaders()}});
+          if(!res.ok) throw new Error((await res.json()).detail || `HTTP ${res.status}`);
+          const data = await res.json();
+          if(data.routes){
+            setQuote(data);
+          } else if(data.quote){
+            setQuote(data.quote);
+          } else {
+            setQuote(data);
+          }
+        }catch(e:any){ setError(e.message); }
+      })();
+    } else if(amountParam){
+      // Guest fallback without quote_id — show demo preview that still allows sign-in CTA
+      const amt = Number(amountParam);
+      setQuote({
+        amount: amt,
+        corridor: "uae_bd",
+        payout_method: "BKASH",
+        routes: [
+          { name: "Stellar Hybrid Anchor → BKASH", rail: "Stellar Hybrid Anchor", fx_rate: 32.8, fee_total_source: 6, settlement_time_hrs: 2, breakdown: { true_net_receive_bdt: Math.round(amt*32.8 - 6*32.8 + amt*32.8*0.025) }, is_best: true, is_xpay_pathway: true, protection_points_if_sent:  Math.floor(amt/100)*10, pathway_label_en: "xPay Pathway · Earns Health & Insurance Benefit" },
+          { name: "Visa Direct → BKASH", rail: "visa_direct", fx_rate: 32.5, fee_total_source: 10, settlement_time_hrs: 1.5, breakdown: { true_net_receive_bdt: Math.round(amt*32.5 - 10*32.5) }, is_best: false, is_xpay_pathway: false },
+          { name: "Mastercard Send → BKASH", rail: "mastercard_send", fx_rate: 32.45, fee_total_source: 11, settlement_time_hrs: 2.5, breakdown: { true_net_receive_bdt: Math.round(amt*32.45 - 11*32.45) }, is_best: false, is_xpay_pathway: false },
+        ],
+        quote_id: null,
+      });
+    }
+  },[quoteId, quoteIdParam, params]);
 
   const routes = quote?.routes ?? [];
   const amount = quote?.amount;
@@ -210,5 +225,13 @@ export default function RoutesPage(){
         )}
       </main>
     </div>
+  );
+}
+
+export default function RoutesPage(){
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[var(--xpay-bg-subtle)]"><TopNav/><main className="mx-auto max-w-[900px] px-6 py-8"><p className="text-sm text-slate-500">Loading...</p></main></div>}>
+      <RoutesContent />
+    </Suspense>
   );
 }

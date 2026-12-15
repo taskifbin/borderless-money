@@ -44,9 +44,14 @@ function LiveEstimateCard({ fx }: { fx: FxOverview | null }) {
       setError("Quote created but missing id — please retry");
     } catch (e:any) {
       const msg = e?.message || "Could not calculate";
+      // For guest or 401, still navigate to /routes with amount so they see preview + sign-in CTA
+      if(msg.includes("401") || msg.toLowerCase().includes("not authenticated") || msg.includes("Unauthorized")){
+        try{ sessionStorage.setItem("xpay.quote", JSON.stringify({ quote_id: null, amount })); }catch{}
+        window.location.href = `/routes?amount=${encodeURIComponent(String(num))}`;
+        return;
+      }
       if(msg==="API_UNREACHABLE") setError("Backend unreachable — try again");
       else setError(msg);
-      // Demo snapshot fallback — still show local estimate but mark not LIVE
       setResult({ receive: 162248, fee: 12, rate: midRate });
       setIsLive(false);
     } finally { setLoading(false); }
