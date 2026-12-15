@@ -1,0 +1,11 @@
+{
+  "server": {
+    "host": "127.0.0.1",
+    "port": 4891
+  },
+  "api": {
+    "base_url": "http://localhost:4891/v1",
+    "models": ["mistral:7b", "llama3.2:3b"]
+  },
+  "note": "GPT4All Local API — enable in GPT4All app → Settings → Enable Local API Server on :4891"
+}

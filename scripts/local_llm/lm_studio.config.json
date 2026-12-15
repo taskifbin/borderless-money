@@ -1,0 +1,15 @@
+{
+  "server": {
+    "port": 1234,
+    "host": "127.0.0.1",
+    "cors": true
+  },
+  "models": [
+    "deepseek-r1:7b",
+    "qwen2.5:7b",
+    "glm4:9b",
+    "kimi-vl:a3b",
+    "llama3.2:3b",
+    "mistral:7b"
+  ]
+}

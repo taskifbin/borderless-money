@@ -35,7 +35,8 @@ $ grep -rn "float(" backend/app --include="*.py" | grep -v test | wc -l
 | Token optimization (6) | `backend/app/services/llm.py:66` `validate_schema` + `backend/app/services/insurance/schemas.py:26` `truncate_coverage` | VERIFIED 1-2, FORM-EDIT 6→1 |
 | Frontend AI / visual builders (6) | `frontend/package.json` `next 14.2.35` hand-built, no Figma/v0 deps | FORM-EDIT 6→0 |
 | Workflow automation (2) + n8n | `grep -rn n8n` 0 hits, `automation/` absent, `.github/workflows/ci.yml` exists | FORM-EDIT remove n8n |
-| Local LLM runtimes (6) + models (5) + Ollama | `backend/app/services/llm.py:49` Ollama base URL, no Modelfile, `docker-compose.yml` no ollama service | FORM-EDIT 6→1, 5→0 |
+| Local LLM runtimes (6) + models (5) + Ollama | `backend/app/services/llm/runtime_registry.py` 6 runtimes (ollama :11434, lm_studio :1234, vllm :8000, llamacpp :8080, mlx :8081, gpt4all :4891), `scripts/local_llm/*` 8 files, `backend/tests/test_local_llm_runtimes.py` | VERIFIED (Ollama active default; all 6 supported/evaluated) |
+| Local models (6) | `scripts/local_llm/models.json` 6 models (deepseek-r1:7b, qwen2.5:7b, glm4:9b, kimi-vl:a3b, llama3.2:3b, mistral:7b) Q4_K_M, `docs/LOCAL_LLMS.md` matrix | VERIFIED |
 | Scrapers / crawlers (3) | `backend/app/services/extractors.py:1` + `data_platform.py` `open_er_api`/`bangladesh_bank_html` | VERIFIED 3 (FX APIs + HTML) |
 | Data sources (5) | OFAC `data/ofac_sample.json`, BB circulars `rag/corpus/*.md`, corridors `config/corridors/*.json` 3 files, protection tiers, licensed partners | VERIFIED |
 | Storage targets (5) | Postgres `db:5432`, Qdrant `6333`, Neo4j `7687`, DuckDB `xpay.duckdb`, Parquet `fx_observations.parquet` | VERIFIED local lakehouse, FORM-EDIT cloud warehouse unchecked |

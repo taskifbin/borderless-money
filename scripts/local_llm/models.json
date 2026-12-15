@@ -1,0 +1,40 @@
+{
+  "models": [
+    {
+      "id": "deepseek-r1:7b",
+      "family": "DeepSeek-R1-Distill-Qwen-7B",
+      "quantization": "Q4_K_M",
+      "compatible_runtimes": ["ollama", "lm_studio", "vllm", "llamacpp"]
+    },
+    {
+      "id": "qwen2.5:7b",
+      "family": "Qwen2.5-7B-Instruct",
+      "quantization": "Q4_K_M",
+      "compatible_runtimes": ["ollama", "lm_studio", "vllm", "llamacpp", "mlx"]
+    },
+    {
+      "id": "glm4:9b",
+      "family": "GLM-4-9B-Chat",
+      "quantization": "Q4_K_M",
+      "compatible_runtimes": ["ollama", "lm_studio", "vllm"]
+    },
+    {
+      "id": "kimi-vl:a3b",
+      "family": "Kimi-VL-A3B-Instruct",
+      "quantization": "Q4_K_M",
+      "compatible_runtimes": ["ollama", "lm_studio"]
+    },
+    {
+      "id": "llama3.2:3b",
+      "family": "Llama-3.2-3B-Instruct",
+      "quantization": "Q4_K_M",
+      "compatible_runtimes": ["ollama", "lm_studio", "vllm", "llamacpp", "mlx", "gpt4all"]
+    },
+    {
+      "id": "mistral:7b",
+      "family": "Mistral-7B-Instruct-v0.3",
+      "quantization": "Q4_K_M",
+      "compatible_runtimes": ["ollama", "lm_studio", "vllm", "llamacpp", "gpt4all"]
+    }
+  ]
+}
