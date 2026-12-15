@@ -73,7 +73,9 @@ def score_routes(amount_source, payout_method: str = "BKASH",
         fee_total = None if rail_fee is None else D(rail_fee) + D(lm_fee)
         hours = rail["hours"] + extra_h
         success = D(rail["success_rate"]) * D(succ)
-        name = f"{rail_name} → {payout_method}"
+        # Display name for card rails — keep internal rail id snake_case but show nice label
+        display_name = {"visa_direct": "Visa Direct", "mastercard_send": "Mastercard Send"}.get(rail_name, rail_name)
+        name = f"{display_name} → {payout_method}"
         priced = calculate_true_net_receive_exact(
             amount, rail["fx"], fee_total, route=name, settlement_time_hrs=hours,
             currency_source=src_ccy, dest_currency=dest_ccy,

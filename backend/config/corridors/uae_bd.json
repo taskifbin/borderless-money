@@ -14,7 +14,7 @@
   "_sources": {
     "note": "Field-level provenance. UNVERIFIED = current value is a fixture assumption, not sourced; do not present it as sourced on camera or in slides. See data/sources.md for the full table and the replacement workflow.",
     "mid_market_rate": {
-      "status": "SOURCED-REFERENCE (live check 2026-10-28: 33.776, open.er-api.com; config value 33.15 is the Oct 24 fixture snapshot — delta disclosed in data/sources.md, re-baseline deferred past submission)",
+      "status": "SOURCED-REFERENCE (live check 2026-10-28: 33.776, open.er-api.com; config value 33.15 is the Oct 24 fixture snapshot \u2014 delta disclosed in data/sources.md, re-baseline deferred past submission)",
       "as_of": "2026-10-28",
       "source_url": "https://open.er-api.com/v6/latest/AED",
       "source_needed": ""
@@ -47,7 +47,7 @@
     "govt_incentive_rate": {
       "status": "POLICY-CITED",
       "as_of": null,
-      "source_needed": "Bangladesh Bank SME & Remittance Department circulars — # SOURCE NEEDED: exact circular number + URL before quoting on camera"
+      "source_needed": "Bangladesh Bank SME & Remittance Department circulars \u2014 # SOURCE NEEDED: exact circular number + URL before quoting on camera"
     },
     "platform_fee_source": {
       "status": "PRODUCT-DECISION",
@@ -106,7 +106,23 @@
       "hours": 1.0,
       "success_rate": 0.9,
       "incentive_eligible": false,
-      "note": "Sample promotional rail: aggressive near-mid-market FX (fastest, best headline FX of all rails) but the channel does not qualify for the government incentive — demonstrates the eligibility flag changing the winner."
+      "note": "Sample promotional rail: aggressive near-mid-market FX (fastest, best headline FX of all rails) but the channel does not qualify for the government incentive \u2014 demonstrates the eligibility flag changing the winner."
+    },
+    {
+      "name": "visa_direct",
+      "fx": 32.5,
+      "fee_source": 7.5,
+      "hours": 1.5,
+      "success_rate": 0.97,
+      "incentive_eligible": true
+    },
+    {
+      "name": "mastercard_send",
+      "fx": 32.45,
+      "fee_source": 8.0,
+      "hours": 2.5,
+      "success_rate": 0.96,
+      "incentive_eligible": true
     }
   ],
   "payout_methods": [
@@ -146,6 +162,16 @@
         0.0,
         0.0,
         1.0
+      ],
+      "visa_direct": [
+        2.5,
+        0.0,
+        1.0
+      ],
+      "mastercard_send": [
+        3.0,
+        0.5,
+        1.0
       ]
     },
     "NAGAD": {
@@ -172,6 +198,16 @@
       "Cash Pickup Agent (teaser rate)": [
         0.0,
         0.0,
+        1.0
+      ],
+      "visa_direct": [
+        2.5,
+        0.0,
+        1.0
+      ],
+      "mastercard_send": [
+        3.0,
+        0.5,
         1.0
       ]
     },
@@ -200,6 +236,16 @@
         0.0,
         0.0,
         1.0
+      ],
+      "visa_direct": [
+        2.5,
+        0.0,
+        1.0
+      ],
+      "mastercard_send": [
+        3.0,
+        0.5,
+        1.0
       ]
     },
     "UPAY": {
@@ -226,6 +272,16 @@
       "Cash Pickup Agent (teaser rate)": [
         0.0,
         0.0,
+        1.0
+      ],
+      "visa_direct": [
+        2.5,
+        0.0,
+        1.0
+      ],
+      "mastercard_send": [
+        3.0,
+        0.5,
         1.0
       ]
     },
@@ -254,6 +310,16 @@
         0.0,
         0.0,
         1.0
+      ],
+      "visa_direct": [
+        2.5,
+        0.0,
+        1.0
+      ],
+      "mastercard_send": [
+        3.0,
+        0.5,
+        1.0
       ]
     },
     "CREDIT_CARD": {
@@ -281,6 +347,16 @@
         0.0,
         0.0,
         1.0
+      ],
+      "visa_direct": [
+        2.5,
+        0.0,
+        1.0
+      ],
+      "mastercard_send": [
+        3.0,
+        0.5,
+        1.0
       ]
     },
     "VISA_CARD": {
@@ -307,6 +383,16 @@
       "Cash Pickup Agent (teaser rate)": [
         0.0,
         0.0,
+        1.0
+      ],
+      "visa_direct": [
+        2.5,
+        0.0,
+        1.0
+      ],
+      "mastercard_send": [
+        3.0,
+        0.5,
         1.0
       ]
     }

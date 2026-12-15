@@ -13,16 +13,9 @@ import type { FxOverview } from "@/lib/types";
 
 function LiveEstimateCard({ fx }: { fx: FxOverview | null }) {
   const { lang } = useLang();
-  const { isAuthenticated } = useAuth();
   const [amount, setAmount] = useState("5,000");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<{ receive: number; fee: number; rate: number } | null>(null);
-  const [quotes, setQuotes] = useState<any[]|null>(null);
-  const [quoteId, setQuoteId] = useState<string|null>(null);
-  const [selectedIndex, setSelectedIndex] = useState<number>(0);
-  const [confirming, setConfirming] = useState(false);
-  const [receipt, setReceipt] = useState<any|null>(null);
-  const [sending, setSending] = useState(false);
   const [error, setError] = useState<string|null>(null);
   const [isLive, setIsLive] = useState(false);
   const num = Number(amount.replace(/,/g, "")) || 0;
@@ -36,69 +29,39 @@ function LiveEstimateCard({ fx }: { fx: FxOverview | null }) {
   };
   const handleCalculate = async () => {
     if (!num) return;
-    setLoading(true); setError(null); setQuotes(null); setReceipt(null);
-    // persist for guest resume
-    try{ sessionStorage.setItem("xpay.pendingCalc", JSON.stringify({ amount: amount, corridor:"aed-bdt", payout_method:"bkash"})); }catch{}
+    setLoading(true); setError(null);
     try {
       const state: any = await getQuote({ amount: num, payout_method: "BKASH" } as any);
-      const routes = state.routes ?? state;
-      if (Array.isArray(routes) && routes.length>0){
-        setQuotes(routes);
-        setQuoteId(state.quote_id || null);
-        setSelectedIndex(0);
-        const best = routes.find((r:any)=>r.is_best) ?? routes[0];
-        if (best) setResult({ receive: best.breakdown.true_net_receive_bdt, fee: best.fee_total_source, rate: best.fx_rate });
-        setIsLive(true);
-      } else throw new Error("no route");
+      const quote_id = state.quote_id || state.quote?.quote_id || state.id;
+      if (quote_id) {
+        try{ sessionStorage.setItem("xpay.quote", JSON.stringify({ quote_id, amount, fx: midLabel })); }catch{}
+        window.location.href = `/routes?quote_id=${encodeURIComponent(quote_id)}`;
+        return;
+      }
+      // Fallback if quote_id missing — still navigate with amount
+      try{ sessionStorage.setItem("xpay.quote", JSON.stringify({ quote_id: null, amount, routes: state.routes ?? state })); }catch{}
+      // Generate a local fallback navigation with stored routes — but prefer backend quote
+      setError("Quote created but missing id — please retry");
     } catch (e:any) {
       const msg = e?.message || "Could not calculate";
-      if(msg==="API_UNREACHABLE" || msg.includes("401")) setError(msg==="API_UNREACHABLE" ? "Backend unreachable — showing Demo snapshot" : msg);
+      if(msg==="API_UNREACHABLE") setError("Backend unreachable — try again");
       else setError(msg);
+      // Demo snapshot fallback — still show local estimate but mark not LIVE
       setResult({ receive: 162248, fee: 12, rate: midRate });
       setIsLive(false);
     } finally { setLoading(false); }
   };
-  // Auto-run on mount via fx, and resume after sign-in
-  useEffect(()=>{ handleCalculate(); }, [fx]);
+  // Lightweight preview on fx load (no quote)
   useEffect(()=>{
-    try{
-      const pending = sessionStorage.getItem("xpay.pendingCalc");
-      const params = new URLSearchParams(window.location.search);
-      if(pending && isAuthenticated && params.get("resume_calc")==="1"){
-        const p = JSON.parse(pending);
-        if(p.amount) setAmount(p.amount);
-        // auto-run after state updated
-        setTimeout(()=> handleCalculate(), 300);
-        sessionStorage.removeItem("xpay.pendingCalc");
-        // clean URL
-        params.delete("resume_calc");
-        const newUrl = window.location.pathname + (params.toString() ? "?" + params.toString() : "");
-        window.history.replaceState({}, "", newUrl);
-      }
-    }catch{}
-  }, [isAuthenticated]);
+    if(fx && !result){
+      // Do not auto-calculate with network; just set demo preview
+      setResult({ receive: 162248, fee: 12, rate: midRate });
+      setIsLive(false);
+    }
+  }, [fx]);
 
   const displayReceive = result ? result.receive : 162248;
   const displayFee = result ? result.fee : 12;
-
-  const confirmSend = async ()=>{
-    if(selectedIndex===null || !quotes) return;
-    const route = quotes[selectedIndex];
-    const qid = quoteId || (route as any).quote_id || route.name;
-    setSending(true);
-    try{
-      const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || process.env.NEXT_PUBLIC_API_BASE || "";
-      const headers:Record<string,string> = {"Content-Type":"application/json"};
-      const t=typeof window!=="undefined" ? localStorage.getItem("xpay_token") : null;
-      if(t) headers["Authorization"]=`Bearer ${t}`;
-      const res = await fetch(`${API_BASE}/api/transfers/execute`, { method:"POST", headers, body: JSON.stringify({ quote_id: qid, idempotency_key: qid })});
-      if(!res.ok) throw new Error((await res.json()).detail ?? `HTTP ${res.status}`);
-      const receiptData = await res.json();
-      setReceipt(receiptData);
-      setConfirming(false);
-    }catch(e:any){ setError(e.message ?? "Could not send transfer"); }
-    finally{ setSending(false); }
-  };
   return (
     <div id="calculator" className="bg-white rounded-2xl shadow-[0_8px_30px_rgba(2,6,23,.08)] border border-[var(--xpay-border)] p-6 sm:p-8">
       <div className="flex items-center justify-between mb-6">
@@ -131,126 +94,6 @@ function LiveEstimateCard({ fx }: { fx: FxOverview | null }) {
         {loading ? <Loader2 size={16} className="animate-spin"/> : null} {loading ? "Calculating..." : "Calculate"} <ArrowRight size={16}/>
       </button>
       {error && <div role="alert" className="mt-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-800">{error}</div>}
-      {!isAuthenticated && quotes && quotes.length>0 ? (
-        <div className="mt-6 space-y-3">
-          <div className="rounded-xl border border-[var(--xpay-border)] bg-white p-4">
-            <div className="text-xs font-medium uppercase tracking-wide text-[var(--xpay-text-muted)]">Best route {quotes[0].is_xpay_pathway && <span className="ml-2 rounded-full bg-[var(--xpay-primary)]/10 border border-[var(--xpay-primary)]/20 px-2 py-0.5 text-xs font-medium text-[var(--xpay-primary)]">xPay Pathway</span>}</div>
-            <div className="mt-1 text-2xl font-bold text-[var(--xpay-accent)]">{quotes[0].breakdown?.true_net_receive_bdt?.toLocaleString() || displayReceive.toLocaleString()} BDT</div>
-            <div className="mt-1 text-sm text-[var(--xpay-text-muted)]">{quotes[0].name} · {quotes[0].settlement_time_hrs}h {quotes[0].is_xpay_pathway ? "· Sign in to earn protection" : ""}</div>
-            {quotes[0].is_xpay_pathway && <div className="text-xs text-[var(--xpay-accent)] mt-1">xPay Pathway · Sign in to earn protection</div>}
-          </div>
-          <div className="rounded-xl border border-dashed border-[var(--xpay-border)] bg-[var(--xpay-bg-subtle)] p-4 text-center">
-            <div className="text-sm font-medium text-[var(--xpay-ink)]">{lang==="bn" ? "সব রুট দেখতে ও পাঠাতে সাইন ইন করুন" : "Sign in to see all ranked routes and send"}</div>
-            <div className="mt-3 flex justify-center gap-2">
-              <Link href="/auth/signin?next=/?resume_calc=1" onClick={()=>{ try{sessionStorage.setItem("xpay.pendingCalc", JSON.stringify({amount, corridor:"aed-bdt", payout_method:"bkash"}))}catch{}}} className="rounded-lg bg-[var(--xpay-primary)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--xpay-primary-hover)]">Sign in</Link>
-              <Link href="/auth/signup?next=/?resume_calc=1" onClick={()=>{ try{sessionStorage.setItem("xpay.pendingCalc", JSON.stringify({amount, corridor:"aed-bdt", payout_method:"bkash"}))}catch{}}} className="rounded-lg border border-[var(--xpay-border)] px-4 py-2 text-sm font-medium text-[var(--xpay-ink)] hover:bg-[var(--xpay-bg-subtle)]">Create account</Link>
-            </div>
-          </div>
-        </div>
-      ) : isAuthenticated && quotes && quotes.length>0 ? (
-        <div className="mt-6 border-t border-[var(--xpay-border)] pt-6">
-          <p className="text-sm font-semibold text-[var(--xpay-ink)] mb-3">Ranked routes</p>
-          <div className="space-y-2">
-            {quotes.slice(0,4).map((q:any,i:number)=>(
-              <button
-                key={q.quote_id || q.name}
-                type="button"
-                onClick={()=> setSelectedIndex(i)}
-                aria-pressed={selectedIndex===i}
-                data-testid="route-row"
-                data-xpay-pathway={q.is_xpay_pathway ? "true" : "false"}
-                className={`flex w-full items-center justify-between gap-3 rounded-xl border p-3 text-left transition ${selectedIndex===i ? "border-[var(--xpay-primary)] bg-[var(--xpay-primary)]/5 ring-2 ring-[var(--xpay-primary)]/20" : "border-[var(--xpay-border)] bg-white hover:border-[var(--xpay-primary)]/40"}`}
-              >
-                <div className="flex items-start gap-3">
-                  <div className={`mt-1 grid h-4 w-4 place-items-center rounded-full border-2 ${selectedIndex===i ? "border-[var(--xpay-primary)]" : "border-[var(--xpay-border)]"}`}>
-                    {selectedIndex===i && <div className="h-2 w-2 rounded-full bg-[var(--xpay-primary)]" />}
-                  </div>
-                  <div>
-                    <div className="text-sm font-semibold text-[var(--xpay-ink)] flex items-center gap-2">{q.name} {q.is_xpay_pathway && <span className="rounded-full bg-[var(--xpay-primary)]/10 border border-[var(--xpay-primary)]/20 px-2 py-0.5 text-xs font-medium text-[var(--xpay-primary)]">xPay Pathway</span>} {q.is_xpay_pathway && q.protection_points_if_sent ? <span className="text-xs text-[var(--xpay-accent)]">+{q.protection_points_if_sent} pts</span> : null}</div>
-                    <div className="mt-0.5 text-xs text-[var(--xpay-text-muted)]">{q.fx_rate} BDT/AED · AED {q.fee_total_source} · {q.settlement_time_hrs}h {q.is_xpay_pathway && q.pathway_label_en ? `· ${q.pathway_label_en}` : ""}</div>
-                    <div className="mt-0.5 text-sm font-medium text-[var(--xpay-ink)]">Recipient receives {q.breakdown?.true_net_receive_bdt?.toLocaleString()} BDT</div>
-                    {q.is_xpay_pathway && <div className="text-xs text-[var(--xpay-accent)]">Earns Health & Insurance benefit</div>}
-                  </div>
-                </div>
-                {i===0 && <span className="rounded-full bg-[var(--xpay-accent)]/10 px-2 py-0.5 text-xs font-medium text-[var(--xpay-accent)]">Best</span>}
-              </button>
-            ))}
-          </div>
-          <div className="mt-4 space-y-2">
-            {selectedIndex!==null && quotes[selectedIndex] && (
-              <div className="text-xs text-[var(--xpay-text-muted)]">Selected: <span className="font-medium text-[var(--xpay-ink)]">{quotes[selectedIndex].name}</span></div>
-            )}
-            <button type="button" onClick={()=> setConfirming(true)} disabled={selectedIndex===null} className="w-full rounded-lg bg-[var(--xpay-primary)] py-3 text-sm font-semibold text-white hover:bg-[var(--xpay-primary-hover)] disabled:opacity-50">Continue to send</button>
-          </div>
-        </div>
-      ) : null}
-      {confirming && quotes && selectedIndex!==null && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 grid place-items-center bg-[var(--xpay-ink)]/40 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-            <h3 className="text-lg font-semibold text-[var(--xpay-ink)]">Confirm your transfer</h3>
-            <dl className="mt-4 space-y-2 text-sm">
-              <div className="flex justify-between"><dt className="text-[var(--xpay-text-muted)]">You send</dt><dd className="font-medium">{amount} AED</dd></div>
-              <div className="flex justify-between"><dt className="text-[var(--xpay-text-muted)]">Recipient gets</dt><dd className="font-semibold text-[var(--xpay-accent)]">{quotes[selectedIndex].breakdown?.true_net_receive_bdt?.toLocaleString()} BDT</dd></div>
-              <div className="flex justify-between"><dt className="text-[var(--xpay-text-muted)]">Route</dt><dd className="text-right">{quotes[selectedIndex].name}</dd></div>
-              <div className="flex justify-between"><dt className="text-[var(--xpay-text-muted)]">Rate</dt><dd>{quotes[selectedIndex].fx_rate} BDT/AED</dd></div>
-              <div className="flex justify-between"><dt className="text-[var(--xpay-text-muted)]">Fee</dt><dd>AED {quotes[selectedIndex].fee_total_source}</dd></div>
-              <div className="flex justify-between"><dt className="text-[var(--xpay-text-muted)]">Speed</dt><dd>{quotes[selectedIndex].settlement_time_hrs}h</dd></div>
-              <div className="flex justify-between"><dt className="text-[var(--xpay-text-muted)]">Recipient</dt><dd>***-***-1234</dd></div>
-              {quotes[selectedIndex].is_xpay_pathway && (
-                <div className="flex justify-between"><dt className="text-[var(--xpay-text-muted)]">Earns</dt><dd className="font-medium text-[var(--xpay-accent)]">+{quotes[selectedIndex].protection_points_if_sent || 0} protection points</dd></div>
-              )}
-            </dl>
-            {quotes[selectedIndex].is_xpay_pathway && (
-              <div className="mt-3 rounded-lg bg-[var(--xpay-primary)]/5 border border-[var(--xpay-primary)]/20 p-3 text-xs text-[var(--xpay-ink)]">
-                {quotes[selectedIndex].protection_points_if_sent ? `Earns: +${quotes[selectedIndex].protection_points_if_sent} protection points` : "Earns protection points"} {quotes[selectedIndex].is_xpay_pathway ? "· Unlocks Health & Insurance benefit when you reach tier" : ""}
-              </div>
-            )}
-            <div className="mt-6 flex gap-2">
-              <button onClick={()=> setConfirming(false)} className="flex-1 rounded-lg border border-[var(--xpay-border)] py-2 text-sm font-medium text-[var(--xpay-ink)] hover:bg-[var(--xpay-bg-subtle)]">Cancel</button>
-              <button onClick={confirmSend} disabled={sending} className="flex-1 rounded-lg bg-[var(--xpay-primary)] py-2 text-sm font-medium text-white hover:bg-[var(--xpay-primary-hover)] disabled:opacity-50">{sending ? "Sending..." : "Confirm & Send"}</button>
-            </div>
-          </div>
-        </div>
-      )}
-      {receipt && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 grid place-items-center bg-[var(--xpay-ink)]/40 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-            <div className="flex items-center gap-3">
-              <div className="grid h-10 w-10 place-items-center rounded-full bg-[var(--xpay-accent)]/10"><Check className="h-6 w-6 text-[var(--xpay-accent)]" /></div>
-              <div>
-                <div className="text-lg font-semibold text-[var(--xpay-ink)]">{lang==="bn" ? "টাকা পাঠানো হয়েছে" : "Money sent"}</div>
-                <div className="text-xs text-[var(--xpay-text-muted)]">Ref: {receipt.reference_number}</div>
-              </div>
-            </div>
-            <dl className="mt-5 space-y-2 text-sm">
-              <div className="flex justify-between"><dt className="text-[var(--xpay-text-muted)]">You sent</dt><dd className="font-medium">{receipt.amount_sent} {receipt.currency_sent}</dd></div>
-              <div className="flex justify-between"><dt className="text-[var(--xpay-text-muted)]">Recipient gets</dt><dd className="font-semibold text-[var(--xpay-accent)]">{receipt.amount_received} {receipt.currency_received}</dd></div>
-              <div className="flex justify-between"><dt className="text-[var(--xpay-text-muted)]">Rate</dt><dd>{receipt.fx_rate} {receipt.currency_received}/{receipt.currency_sent}</dd></div>
-              <div className="flex justify-between"><dt className="text-[var(--xpay-text-muted)]">Fee</dt><dd>{receipt.fee} {receipt.fee_currency}</dd></div>
-              <div className="flex justify-between"><dt className="text-[var(--xpay-text-muted)]">Route</dt><dd className="text-right">{receipt.route_label}</dd></div>
-              <div className="flex justify-between"><dt className="text-[var(--xpay-text-muted)]">Status</dt><dd><span className="rounded-full bg-[var(--xpay-accent)]/10 px-2 py-0.5 text-xs font-medium text-[var(--xpay-accent)]">{receipt.status}</span></dd></div>
-              <div className="flex justify-between"><dt className="text-[var(--xpay-text-muted)]">When</dt><dd>{new Date(receipt.created_at).toLocaleString()}</dd></div>
-              {receipt.protection && (
-                <div className="mt-3 rounded-lg bg-[var(--xpay-primary)]/5 border border-[var(--xpay-primary)]/20 p-3">
-                  <p className="text-xs font-semibold text-[var(--xpay-ink)]">Protection +{receipt.protection.points_earned} points earned</p>
-                  <p className="text-xs text-[var(--xpay-text-muted)]">Tier: {receipt.protection.current_tier || "none"} {receipt.protection.tier_unlocked_now ? "· Unlocked!" : ""}</p>
-                  {receipt.protection.benefit_unlocked && (
-                    <div className="mt-2 rounded-lg bg-[var(--xpay-accent)]/10 border border-[var(--xpay-accent)]/20 p-2">
-                      <p className="text-xs font-semibold text-[var(--xpay-accent)]">Health Voucher {receipt.protection.benefit_unlocked.health_voucher_bdt} BDT · Code {receipt.protection.benefit_unlocked.voucher_code}</p>
-                      <p className="text-xs text-[var(--xpay-ink)]">xPay Policy {receipt.protection.benefit_unlocked.xpay_policy_number} Active</p>
-                    </div>
-                  )}
-                </div>
-              )}
-            </dl>
-            <div className="mt-6 flex gap-2">
-              <button onClick={()=> window.print()} className="flex-1 rounded-lg border border-[var(--xpay-border)] py-2 text-sm font-medium text-[var(--xpay-ink)] hover:bg-[var(--xpay-bg-subtle)]">{lang==="bn" ? "প্রিন্ট" : "Print"}</button>
-              <Link href="/dashboard" className="flex-1 rounded-lg bg-[var(--xpay-primary)] py-2 text-center text-sm font-medium text-white hover:bg-[var(--xpay-primary-hover)]">{lang==="bn" ? "ড্যাশবোর্ড" : "View in dashboard"}</Link>
-            </div>
-            <button onClick={()=> setReceipt(null)} className="mt-3 w-full text-xs text-[var(--xpay-text-muted)] hover:text-[var(--xpay-ink)]">Close</button>
-          </div>
-        </div>
-      )}
       <div className="mt-6 flex items-center justify-center gap-6 grayscale opacity-60 text-xs font-semibold text-slate-400">
         <span className="border border-[var(--xpay-border)] rounded px-2 py-1">SWIFT</span><span className="border border-[var(--xpay-border)] rounded px-2 py-1">VISA</span><span className="border border-[var(--xpay-border)] rounded px-2 py-1">Mastercard</span><span className="border border-[var(--xpay-border)] rounded px-2 py-1">MoneyGram</span><span className="border border-[var(--xpay-border)] rounded px-2 py-1">WU</span>
       </div>

@@ -7,20 +7,52 @@
   "dest_country": "BD",
   "geo_code": "MY->BD",
   "mid_market_rate": 27.5,
-  "fx_source": "Fixture stub — # SOURCE NEEDED: Bangladesh Bank reference rate or citable MYR->BDT mid-market source",
+  "fx_source": "Fixture stub \u2014 # SOURCE NEEDED: Bangladesh Bank reference rate or citable MYR->BDT mid-market source",
   "sourced_at": null,
   "platform_fee_source": 2.0,
   "platform_fee_note": "xPay flat sender fee charged in source currency, MYR 2.00 (assumption; docs/unit-economics.md); # SOURCE NEEDED: confirmed fee schedule",
   "_sources": {
     "note": "Third corridor added to prove config-only extensibility (no code change). Every economic field is a FIXTURE STUB: UNVERIFIED, not for public quoting. Replace via the data/sources.md workflow.",
-    "mid_market_rate": {"status": "UNVERIFIED", "as_of": null, "source_needed": "citable MYR->BDT mid-market source; expected shape: {rate, quoted_at, url}"},
-    "rails[].fx": {"status": "UNVERIFIED", "as_of": null, "source_needed": "World Bank Remittance Prices Worldwide (Malaysia->BD) + provider pages"},
-    "rails[].fee_source": {"status": "UNVERIFIED", "as_of": null, "source_needed": "published fee schedules of named MY providers"},
-    "rails[].hours": {"status": "UNVERIFIED", "as_of": null, "source_needed": "provider service-level statements"},
-    "rails[].success_rate": {"status": "UNVERIFIED", "as_of": null, "source_needed": "internal assumption — label as such"},
-    "last_mile[payout][rail]": {"status": "UNVERIFIED", "as_of": null, "source_needed": "bKash/Nagad/bank payout fee schedules"},
-    "govt_incentive_rate": {"status": "POLICY-CITED", "as_of": null, "source_needed": "Bangladesh Bank SME & Remittance Department circulars — same 2.5% applies from any corridor"},
-    "platform_fee_source": {"status": "PRODUCT-DECISION", "as_of": null, "source_needed": "confirmed commercial fee schedule"}
+    "mid_market_rate": {
+      "status": "UNVERIFIED",
+      "as_of": null,
+      "source_needed": "citable MYR->BDT mid-market source; expected shape: {rate, quoted_at, url}"
+    },
+    "rails[].fx": {
+      "status": "UNVERIFIED",
+      "as_of": null,
+      "source_needed": "World Bank Remittance Prices Worldwide (Malaysia->BD) + provider pages"
+    },
+    "rails[].fee_source": {
+      "status": "UNVERIFIED",
+      "as_of": null,
+      "source_needed": "published fee schedules of named MY providers"
+    },
+    "rails[].hours": {
+      "status": "UNVERIFIED",
+      "as_of": null,
+      "source_needed": "provider service-level statements"
+    },
+    "rails[].success_rate": {
+      "status": "UNVERIFIED",
+      "as_of": null,
+      "source_needed": "internal assumption \u2014 label as such"
+    },
+    "last_mile[payout][rail]": {
+      "status": "UNVERIFIED",
+      "as_of": null,
+      "source_needed": "bKash/Nagad/bank payout fee schedules"
+    },
+    "govt_incentive_rate": {
+      "status": "POLICY-CITED",
+      "as_of": null,
+      "source_needed": "Bangladesh Bank SME & Remittance Department circulars \u2014 same 2.5% applies from any corridor"
+    },
+    "platform_fee_source": {
+      "status": "PRODUCT-DECISION",
+      "as_of": null,
+      "source_needed": "confirmed commercial fee schedule"
+    }
   },
   "govt_incentive_rate": 0.025,
   "govt_incentive_note": "Same Bangladesh Bank incentive applies to formal remittance from any corridor",
@@ -48,26 +80,112 @@
       "hours": 6.0,
       "success_rate": 0.95,
       "incentive_eligible": true
+    },
+    {
+      "name": "visa_direct",
+      "fx": 32.5,
+      "fee_source": 7.5,
+      "hours": 1.5,
+      "success_rate": 0.97,
+      "incentive_eligible": true
+    },
+    {
+      "name": "mastercard_send",
+      "fx": 32.45,
+      "fee_source": 8.0,
+      "hours": 2.5,
+      "success_rate": 0.96,
+      "incentive_eligible": true
     }
   ],
-  "payout_methods": ["BKASH", "NAGAD", "BANK"],
+  "payout_methods": [
+    "BKASH",
+    "NAGAD",
+    "BANK"
+  ],
   "default_payout": "BKASH",
   "quote_ttl_minutes": 60,
   "last_mile": {
     "BKASH": {
-      "Traditional SWIFT": [9.0, 4.0, 1.0],
-      "Stellar Hybrid Anchor": [1.0, 0.0, 1.0],
-      "Exchange House MTO": [1.5, 0.0, 1.0]
+      "Traditional SWIFT": [
+        9.0,
+        4.0,
+        1.0
+      ],
+      "Stellar Hybrid Anchor": [
+        1.0,
+        0.0,
+        1.0
+      ],
+      "Exchange House MTO": [
+        1.5,
+        0.0,
+        1.0
+      ],
+      "visa_direct": [
+        2.5,
+        0.0,
+        1.0
+      ],
+      "mastercard_send": [
+        3.0,
+        0.5,
+        1.0
+      ]
     },
     "NAGAD": {
-      "Traditional SWIFT": [9.0, 4.0, 1.0],
-      "Stellar Hybrid Anchor": [1.2, 0.0, 1.0],
-      "Exchange House MTO": [1.5, 0.0, 1.0]
+      "Traditional SWIFT": [
+        9.0,
+        4.0,
+        1.0
+      ],
+      "Stellar Hybrid Anchor": [
+        1.2,
+        0.0,
+        1.0
+      ],
+      "Exchange House MTO": [
+        1.5,
+        0.0,
+        1.0
+      ],
+      "visa_direct": [
+        2.5,
+        0.0,
+        1.0
+      ],
+      "mastercard_send": [
+        3.0,
+        0.5,
+        1.0
+      ]
     },
     "BANK": {
-      "Traditional SWIFT": [5.0, 0.0, 1.0],
-      "Stellar Hybrid Anchor": [2.0, 1.0, 1.0],
-      "Exchange House MTO": [4.0, 2.0, 1.0]
+      "Traditional SWIFT": [
+        5.0,
+        0.0,
+        1.0
+      ],
+      "Stellar Hybrid Anchor": [
+        2.0,
+        1.0,
+        1.0
+      ],
+      "Exchange House MTO": [
+        4.0,
+        2.0,
+        1.0
+      ],
+      "visa_direct": [
+        2.5,
+        0.0,
+        1.0
+      ],
+      "mastercard_send": [
+        3.0,
+        0.5,
+        1.0
+      ]
     }
   },
   "default_amount": 1000.0,
