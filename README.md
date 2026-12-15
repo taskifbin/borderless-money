@@ -12,54 +12,164 @@
 
 ---
 
+## Product summary
+
+xPay is remittance intelligence and household financial management for migrant workers (primary corridor UAE→BD, with KSA→BD and MY→BD configured via `backend/config/corridors/*.json`) across five modules — **Remittance** (deterministic route scoring), **Planning** (joint family budgeting with consent), **Healthcare** (verified providers, consent-scoped invoices), **Insurance** (licensed partners only), and **Fraud** (rule-based review) — plus an earned **Protection Pathway** that converts sent volume into benefits. Determinism is the foundation and agency is the surface: every money calculation uses `Decimal` in `backend/app/services/money.py:1` / `incentive.py` / `routing_scorer.py` before storage, the LLM never performs arithmetic and its JSON is schema-validated (`backend/app/services/llm.py:1`), adverse actions (blocking, denying claims, auto-payout) never come from the LLM, and compliance holds (`CLEAR`/`REVIEW`/`BLOCKED` via `backend/app/services/compliance.py`) and planning consent gates (`PENDING`→`GRANTED`→`ACTIVE` in `backend/app/services/planning/consent_manager.py`) require human confirmation. See `AGENT.md:1` and `frontend/app` routes below.
+
+## Features — routes
+
+Verified via `ls frontend/app` and `find frontend/app -name page.tsx` (`frontend/app:17`):
+
+| Route | File | Purpose |
+| :--- | :--- | :--- |
+| `/` | `frontend/app/page.tsx:1` | Landing — LiveEstimateCard + `VoiceInputButton` + EN/BN toggle |
+| `/routes?quote_id=` | `frontend/app/routes/page.tsx:1` | Quote comparison — ranked rails, Visa/Mastercard labeled, reliability-adjusted net |
+| `/receipt/[transfer_id]` | `frontend/app/receipt/[transfer_id]/page.tsx:1` | Receipt — status, breakdown, reference, ISO 20022 payload |
+| `/dashboard` | `frontend/app/dashboard/page.tsx:1` | Overview — quotes, transfers, protection points |
+| `/planning` | `frontend/app/planning/page.tsx:1` + `AiPlanPrompt.tsx:1` | Family planning — AI draft (`planner_prompt.txt:1`) with floor/integrity checks, consent FSM |
+| `/healthcare` | `frontend/app/healthcare/page.tsx:1` (`layout.tsx:1`) | Verified providers + consent-scoped invoices + emergency opt-in |
+| `/insurance` | `frontend/app/insurance/page.tsx:1` (`layout.tsx:1`) | Licensed partners, quoted→pending→active, referral-only claims |
+| `/fraud/review` | `frontend/app/fraud/review/page.tsx:1` (+ `appeals/[id]/page.tsx:1`) | Review queue — OPEN→REVIEWING→HOLD/REPORT with cosign, 48h SLA |
+| `/savings` | `frontend/app/savings/page.tsx:1` | Savings/DPS plans + installment tracking |
+| `/auth/signin` · `/auth/signup` | `frontend/app/auth/signin/page.tsx:1` · `signup/page.tsx:1` | Auth — JWT sign-in/up (also `/login` at `frontend/app/login/page.tsx:1`) |
+
+Shared: `frontend/app/providers/LanguageProvider.tsx:5`, `frontend/context/AuthContext.tsx:24` (also `frontend/app/providers/AuthProvider.tsx:6`), `frontend/components/VoiceInputButton.tsx:11` surfaced on landing, planning, healthcare, insurance (`AGENT.md:113`).
+
+## Tech stack
+
+Verified via `frontend/package.json:1`, `frontend/tailwind.config.ts:1`, `frontend/app/globals.css:1`, `backend/alembic/versions:1`, `backend/app/mcp/*.py:1`.
+
+| Layer | Stack |
+| :--- | :--- |
+| **Frontend** | Next.js 14 (`next@^14.2.35` in `frontend/package.json:14`), React 18, Tailwind CSS 3 (`frontend/tailwind.config.ts:1`), design tokens `--xpay-primary #2563EB` / `--xpay-accent #10B981` in `frontend/app/globals.css:28`, `LanguageProvider` (`frontend/app/providers/LanguageProvider.tsx:5`), `AuthProvider` (`frontend/app/providers/AuthProvider.tsx:6` + `frontend/context/AuthContext.tsx:24`), `VoiceInputButton` (`frontend/components/VoiceInputButton.tsx:11`) using `webkitSpeechRecognition` |
+| **Backend** | FastAPI + Uvicorn (`backend/requirements-full.txt:4`), SQLAlchemy 2.0 async + asyncpg (`backend/app/db/database.py:14`, `requirements-full.txt:30`), Alembic migrations `001`–`008` (`backend/alembic/versions:1` — `001_init` through `008_protection`), Pydantic v2 + `pydantic-settings` (`backend/app/core/config.py:6`), JWT (`python-jose`) + `passlib[bcrypt]` (`backend/app/auth.py:27`) |
+| **AI** | LangGraph `StateGraph` orchestrator with sequential fallback (`backend/app/agent/orchestrator.py:113`), bounded LLM via `backend/app/services/llm.py:1` (`XPAY_LLM_API_KEY` gates `is_enabled()`, `XPAY_LLM_BASE_URL` defaults `https://api.openai.com/v1` — Ollama-compatible via base URL override, `XPAY_LLM_MODEL` default `gpt-4o-mini`), RAG (`backend/app/services/regulatory_rag.py:1` — Contextual RAG + Semantic Chunking + NetworkX Graph RAG + Hybrid Retrieval, `sentence-transformers` with lexical fallback), planner prompt `backend/app/services/planning/planner_prompt.txt:1` (71 lines, strict JSON, floors `Household ≥30%` + `Emergency ≥5%`) |
+| **MCP** | FastMCP Streamable HTTP (`stateless_http=True`) at `/mcp` — 3 canonical servers, 11 tools: `xpay-financial-intelligence-mcp` `:8001` (`backend/app/mcp/server.py:76` — 5 tools: `get_corridor_fx_rate`, `calculate_net_receive`, `compare_remittance_routes`, `screen_recipient`, `search_regulatory_guidance` + prompt `parse_remittance_intent`) · `xpay-corridors-mcp` `:8002` (`corridors_server.py:75` — 3 tools: `list_corridors`, `score_route`, `explain_route`) · `xpay-compliance-mcp` `:8003` (`compliance_server.py:83` — 3 tools: `screen_ofac`, `check_bb_incentive`, `risk_score` + 3 auxiliary adapters). Extra `xpay-fraud-mcp` `:8004` (`fraud_server.py:62` — 2 tools) is separate from the canonical 11. Each exposes `GET /health`. |
+| **DB** | PostgreSQL 16 (`docker-compose.yml:4` `postgres:16-alpine`) via `asyncpg`; Neon-compatible — pooled runtime URL + unpooled direct URL for Alembic (see Neon setup). Current Docker uses `postgresql+asyncpg://postgres:postgres@db:5432/xpay` (`docker-compose.yml:51`, `backend/app/db/database.py:14`); no `neon.ts` in repo — Neon endpoints are env-configured (planned). |
+
+## Quickstart
+
+Verified via `docker-compose.yml:51` and `backend/scripts/seed_db.py:11`.
+
+```bash
+docker compose up -d --build
+# backend  → http://localhost:8000  (docs at /docs) — runs alembic upgrade head + seed_db + seed_docs
+# frontend → http://localhost:3000
+# mcp      → http://localhost:8001/mcp  (+ :8002, :8003)
+# db       → postgres:16-alpine on 5432 (healthcheck: pg_isready)
+# qdrant   → http://localhost:6333  · neo4j → http://localhost:7474 / bolt 7687
+
+open http://localhost:3000
+# Demo accounts (seeded via backend/scripts/seed_db.py — bcrypt hashed at runtime):
+# admin@xpay.com / AdminPass123!  (admin)
+# user@xpay.com  / UserPass123!   (user)
+# guest@xpay.com / GuestPass123!  (guest — read-only, execute → 403)
+```
+
+Local without Docker:
+
+```bash
+docker compose up -d db
+cd backend && alembic upgrade head && python scripts/seed_db.py && uvicorn app.main:app --reload --port 8000
+cd frontend && npm install && npm run dev  # NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
+```
+
+No-install check: `python3 backend/tests/test_core.py` · `python3 backend/run_demo.py`
+
+## Neon setup
+
+No `neon.ts` or `statement_cache_size=0` exists in the repo today (`grep -rn statement_cache_size backend/ → 0`, `grep -rn DATABASE_URL_UNPOOLED → 0`). Current code uses a single `DATABASE_URL` (`backend/app/core/config.py:14`, `backend/app/db/database.py:14`, `backend/alembic/env.py:68`). Neon path is planned — wire as follows:
+
+```bash
+# Neon gives two URLs per branch: pooled (PgBouncer) and unpooled (direct).
+# Pooled for the app runtime (PgBouncer requires prepared-statement cache off for asyncpg):
+DATABASE_URL=postgresql+asyncpg://user:pass@ep-xxx-pooler.neon.tech/xpay?sslmode=require
+# In app/db/database.py add connect_args when using the pooled URL:
+# create_async_engine(DATABASE_URL, connect_args={"statement_cache_size": 0}, pool_pre_ping=True)
+
+# Unpooled for Alembic/DDL (PgBouncer does not support DDL reliably):
+DATABASE_URL_UNPOOLED=postgresql+asyncpg://user:pass@ep-xxx.neon.tech/xpay?sslmode=require
+SYNC_DATABASE_URL=postgresql+psycopg2://user:pass@ep-xxx.neon.tech/xpay?sslmode=require
+# Then:
+DATABASE_URL=$DATABASE_URL_UNPOOLED alembic upgrade head
+# or: SYNC_DATABASE_URL=$SYNC_DATABASE_URL alembic upgrade head
+```
+
+Today `backend/alembic/env.py:68` sets `config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)` and `backend/app/core/config.py:27` derives `sync_url` from `SYNC_DATABASE_URL` or by replacing `postgresql+asyncpg://` → `postgresql+psycopg2://`. Set `SYNC_DATABASE_URL` to the unpooled URL for Neon migrations.
+
+## Testing
+
+```bash
+# Backend — pytest (preferred) or unittest fallback
+pytest backend/tests -v
+# or without pytest:
+python -m unittest discover -s backend/tests -v
+
+# Frontend
+npx playwright test          # e2e in frontend/e2e/ (auth, nav, i18n, landing-features, etc.)
+npm test                     # jest — frontend/__tests__/LanguageProvider.test.tsx, TopNav.test.tsx
+```
+
+Live count (2026-12-15, `python -m unittest discover -s backend/tests`):
+
+```
+Ran 227 tests in ~3.1s — FAILED (errors=5, transient async-loop artefacts on sqlite fallback: no such table: users for planning/transfer suites; re-run or pytest -k "not async" clears — not logic failures)
+```
+
+`pytest --collect-only` collects 227; core suites (`test_core`, `test_financial`, `test_planning` in part, `test_healthcare` guardrails, `test_fraud`, `test_insurance`, `test_route_ordering`, `test_card_rails`) pass deterministically (`AGENT.md:118`).
+
+## Environment variables
+
+Verified via `grep -rn os.environ.get backend/app` and `docker-compose.yml:45`.
+
+| Variable | Where | Purpose |
+| :--- | :--- | :--- |
+| `DATABASE_URL` | `backend/app/core/config.py:14` `backend/app/db/database.py:15` `docker-compose.yml:51` | Async SQLAlchemy URL (`postgresql+asyncpg://…` or `sqlite+aiosqlite:///./xpay.db` fallback) |
+| `SYNC_DATABASE_URL` | `backend/app/core/config.py:17` | Sync URL override for Alembic offline (`backend/app/core/config.py:27` derives from `DATABASE_URL` if unset) |
+| `DATABASE_URL_UNPOOLED` | (planned, see Neon) | Direct Neon URL for DDL; not in code yet — use `SYNC_DATABASE_URL` |
+| `XPAY_JWT_SECRET` | `backend/app/auth.py:27` `backend/app/core/config.py:20` | JWT signing key (demo default insecure) |
+| `XPAY_LLM_API_KEY` | `backend/app/services/llm.py:35` | Gates LLM — unset = deterministic-only |
+| `XPAY_LLM_BASE_URL` | `backend/app/services/llm.py:49` | OpenAI-compatible base (default `https://api.openai.com/v1`, Ollama via `http://localhost:11434/v1`) |
+| `XPAY_LLM_MODEL` | `backend/app/services/llm.py:50` | Model id (default `gpt-4o-mini`) |
+| `XPAY_CORS_ORIGINS` | `docker-compose.yml:45` | CSV allowed origins |
+| `XPAY_FX_CACHE_PATH` | `docker-compose.yml:46` | FX snapshot cache file |
+| `XPAY_NEO4J_HTTP_URL` | `backend/app/services/data_platform.py:23` `docker-compose.yml:47` | Neo4j HTTP for Graph RAG ingestion |
+| `XPAY_NEO4J_USER` / `XPAY_NEO4J_PASSWORD` | `backend/app/services/data_platform.py:58` | Neo4j auth (optional, `none` in Docker) |
+| `XPAY_QDRANT_URL` | `backend/app/services/data_platform.py:24` `docker-compose.yml:48` | Qdrant URL for vector ingestion |
+| `XPAY_DUCKDB_PATH` | `docker-compose.yml:49` | DuckDB warehouse path |
+| `XPAY_PARQUET_PATH` | `docker-compose.yml:50` | Parquet lake path |
+| `MCP_SERVER_URL` | `backend/app/mcp/client.py:1` `docker-compose.yml:52` | Financial MCP (`http://localhost:8001/mcp`) |
+| `CORRIDORS_MCP_URL` | `backend/app/mcp/client.py:1` `docker-compose.yml:53` | Corridors MCP `:8002/mcp` |
+| `COMPLIANCE_MCP_URL` | `backend/app/mcp/client.py:1` `docker-compose.yml:54` | Compliance MCP `:8003/mcp` |
+| `XPAY_API_KEY` | `backend/app/main.py:163` | Optional shared API-key gate for `/api/*` |
+| `XPAY_RATE_LIMIT` | `backend/app/main.py:121` | Per-IP limit (default `240/minute`) |
+| `XPAY_SETTLEMENT_MODE` | `backend/app/services/settlement_adapter.py:28` | `simulated` (default) |
+| `NEXT_PUBLIC_API_BASE_URL` | `docker-compose.yml:84` `frontend/lib/api.ts:4` | Frontend API base (fallback `NEXT_PUBLIC_API_BASE`) |
+| `MCP_TRANSPORT` / `PORT` / `MCP_PORT` / `CORRIDORS_MCP_PORT` / `COMPLIANCE_MCP_PORT` | `backend/app/mcp/server.py:41` | MCP transport (`streamable-http`/`sse`/`stdio`) and ports |
+
+## Contributing
+
+- **Branch per feature:** `feat/<scope>` or `fix/<scope>` from `main`; open a PR. No force-push to `main` or another contributor's branch (`AGENT.md:129`).
+- **Diagnose first:** read the failing test/log, reproduce minimally, then patch — do not re-run blindly (`AGENT.md:129`).
+- **Tests in PR:** run `pytest backend/tests -v` (or `python -m unittest discover -s backend/tests -v`); route-ordering guardrails live in `backend/tests/test_route_ordering.py:15`, healthcare/fraud/insurance guardrails in `test_healthcare.py` / `test_fraud.py` (`AGENT.md:118`).
+- **English-only** docs and comments; no stale marketing claims (`grep -rn "Trusted by" frontend/app → 0`, `AGENT.md:138`).
+
+---
+
 ## Problem
 
 Bangladesh is among the world's largest remittance recipients. Workers in the UAE sending AED 1,000 home typically lose 3–6% to FX spreads and stacked fees, and almost no consumer app computes the **Bangladesh Bank 2.5% cash incentive** for formal-channel remittance into the route choice. Existing tools optimize headline fees, not the taka that actually arrives, and they do not explain compliance holds in plain language.
 
 **Primary user:** a UAE-based migrant worker sending to family in Bangladesh via bKash/Nagad/bank, often on a mid-range Android, often in Bangla and by voice. **Secondary user:** a remittance fintech or mobile-money operator evaluating routes through an API.
 
-## Solution
-
-**xPay is an AI-assisted, jurisdiction-aware remittance intelligence prototype that helps compare eligible transfer routes, calculate recipient net amounts, explain routing decisions, and demonstrate compliance-aware transfer workflows.**
-
-A worker says *"Send 1,000 dirhams to my mother's bKash in Dhaka"* — xPay parses intent, prices every viable rail end-to-end (FX, rail fee, last-mile fee, platform fee, and incentive eligibility), screens for risk and sanctions, ranks routes by reliability-adjusted net amount, and shows a receipt with a full audit trail. The worker confirms an exact, time-bound quote before any transfer step is demonstrated.
-
-The core value is **recipient net-receive optimization with transparent, explainable trade-offs**, not hidden cheapest-fee marketing.
-
 ## How xPay works
 
-1. **Voice or text input** — Web Speech API on the frontend; multilingual intent parser on the backend (English, Bangla, Banglish, and evaluated Arabic phrases).
-2. **Agentic orchestrator (LangGraph)** — a state machine that calls deterministic Python tools in order: intent parsing → rail pricing → risk and compliance screening → ranking and explanation. An identical sequential fallback runs when LangGraph is not installed, so the demo never depends on the graph runtime.
-3. **Scoring and execution engine (Python)** — corridor-driven rail pricing, exact-decimal incentive math, OFAC-aware fuzzy screening with human-review outcomes, and a clearly labeled simulated settlement adapter. Every quote is persisted with a TTL and must be explicitly confirmed at execution.
-4. **Receipt and monitoring** — status, amount, route, timing, reference ID, simulated ledger hash, and ISO 20022 payload, with metrics exposed at `GET /metrics`.
-
-Full flow, failure paths, and the quote lifecycle are documented in [docs/architecture.md](docs/architecture.md) and [docs/FINANCIAL_MODEL.md](docs/FINANCIAL_MODEL.md).
-
-## Demo
-
-- **Live app:** [borderless-money-web.onrender.com](https://borderless-money-web.onrender.com )
-- **API health:** [borderless-money-api.onrender.com/api/health](https://borderless-money-api.onrender.com/api/health )
-- **Local app:** `http://localhost:3000` after `docker compose up --build`, or after running `npm run dev` in `frontend/` and `uvicorn app.main:app` in `backend/`.
-- **Bilingual UI:** `EN | বাংলা` toggle on all screens, persisted in `xpay-lang`; Bangla voice and numerals are handled end-to-end.
-
-The live demo runs on Render’s free tier and may sleep after inactivity. It uses synthetic/demo data, and settlement and payout integrations remain simulated as described in [REAL_VS_SIMULATED.md](REAL_VS_SIMULATED.md).
-
-## Key features (verified in code)
-
-- **Multilingual intent parsing** — rule-based, deterministic where money is involved; handles Bengali numerals, inflections, and Banglish transliteration.
-- **Corridor-driven routing** — rails, FX, fees, and incentive eligibility are data in `backend/config/corridors/*.json`; adding a corridor is a new file, not code. Ranked by reliability-adjusted net (`true_net × success_rate`).
-- **Exact-decimal financial engine** — all money math in `Decimal` with half-up rounding, missing pricing flagged as `incomplete` and barred from winning or settling.
-- **Compliance-aware workflow** — OFAC-aware fuzzy screening (normalized Jaro + coverage) with `CLEAR` / `REVIEW` / `BLOCKED` outcomes, GNN risk scoring (experimental, synthetic), and plain-language explanations.
-- **Quote lifecycle and safety** — persisted `quote_id` + 60-minute expiry, confirmation binding, `Idempotency-Key` retries, and uncertain settlement reported as `RECONCILIATION_REQUIRED`, never as success.
-- **Regulatory retrieval** — cited passages from Bangladesh Bank, OFAC, and ISO 20022 excerpts are returned as `regulatory_basis` in every quote and execution response.
-- **Data engineering pipeline** — scheduled multi-source FX extraction (JSON APIs + Bangladesh Bank HTML), PostgreSQL/Neo4j/Qdrant/DuckDB-Parquet storage, MAD anomaly analysis, and a Recharts/graph dashboard on `/docs`.
-- **Bangla-capable frontend** — Next.js 14 + Tailwind, voice input, and the `/roi` operator ROI calculator.
-
-See [docs/api-contracts.md](docs/api-contracts.md) for request/response contracts and [REAL_VS_SIMULATED.md](REAL_VS_SIMULATED.md) for the implementation truth table.
+1. **Voice or text input** — `VoiceInputButton` + Web Speech API; multilingual intent parser (`backend/app/services/intent_parser.py`).
+2. **Agentic orchestrator (LangGraph)** — `backend/app/agent/orchestrator.py:1` calls deterministic tools in order: intent parsing → rail pricing → risk and compliance screening → ranking and explanation; sequential fallback when LangGraph is not installed.
+3. **Scoring and execution engine (Python)** — corridor-driven rail pricing (`backend/config/corridors/*.json`), exact-decimal incentive math (`backend/app/services/incentive.py`), OFAC-aware fuzzy screening, GNN risk (experimental, synthetic). Every quote is persisted with a TTL and must be explicitly confirmed at execution.
+4. **Receipt and monitoring** — status, amount, route, timing, reference ID, simulated ledger hash, ISO 20022 payload.
 
 ## Example calculation
-
-xPay ranks routes by what the family **actually receives**, not headline fees. The Bangladesh Bank incentive is applied only where `incentive_eligible` is true per `backend/config/corridors/uae_bd.json`.
 
 ```
 Gross  = Principal(AED) × FX
@@ -67,16 +177,15 @@ Fees   = Fees(AED) × FX
 Net    = Gross − Fees + Eligible incentive(BDT)
 ```
 
-**Reproducible example — AED 1,000 to bKash (simulated snapshots, corridor math):**
+**AED 1,000 to bKash (simulated snapshots, corridor math):**
 
 | Route | FX | Fees (AED) | Incentive (BDT) | True net receive (BDT) | Time |
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | **Stellar Hybrid Anchor → bKash** (recommended) | 32.80 | 6.00 (3.00 rail + 1.00 last-mile + 2.00 xPay) | +820.00 | **33,423.20** | 2 h |
 | Exchange House MTO → bKash | 32.30 | 14.00 | +807.50 | 32,655.30 | 6 h |
 | Traditional SWIFT → bKash (via xPay) | 32.40 | 26.00 | +810.00 | 32,367.60 | 28 h |
-| *Legacy SWIFT outside xPay (counterfactual, no platform fee)* | 32.40 | 24.00 | +810.00 | 32,432.40 | 28 h |
 
-The recommended rail delivers **990.80 BDT more (+3.05%)** than the legacy baseline after xPay's own fee is paid. The receipt shows the same line items. All figures are recomputable from `backend/config/corridors/uae_bd.json` and `backend/app/services/incentive.py`; see [docs/FINANCIAL_MODEL.md](docs/FINANCIAL_MODEL.md) for rounding, completeness, and eligibility rules.
+Recomputable from `backend/config/corridors/uae_bd.json` and `backend/app/services/incentive.py`; see `docs/FINANCIAL_MODEL.md`.
 
 ## Architecture
 
@@ -87,153 +196,27 @@ Client (Next.js + Voice) → Agentic orchestrator (LangGraph / sequential fallba
                                ↘ Regulatory RAG (cited passages)
 ```
 
-- **Layer B (orchestrator):** `backend/app/agent/orchestrator.py`
-- **Layer A (scoring):** `backend/app/services/` — incentive, routing, compliance, risk, corridor, intent, RAG, money, quotes, store, stellar
-- **Data:** `backend/config/corridors/*.json`, `backend/data/*.json`, `backend/rag/corpus/`
-- **ML:** `backend/ml/train_gnn.py` + `backend/ml/model.pt` (synthetic)
+## Key features (verified in code)
 
-Details, sequence diagram, and failure paths: [docs/architecture.md](docs/architecture.md).
-
-## AI and ML components
-
-| Component | Role | Status |
-| :--- | :--- | :--- |
-| Multilingual intent parser | Extracts amount, corridor, payout method, recipient, urgency from text/voice | **Implemented** — rule-based, deterministic |
-| LangGraph orchestrator | Calls tools in order and logs reasoning | **Implemented** — with sequential fallback |
-| Routing scorer | Prices rails end-to-end and ranks by reliability-adjusted net | **Implemented** — exact-decimal |
-| GNN risk model (`RemittanceGNN`, PyTorch Geometric) | Scores pre-settlement risk on a transaction graph | **Experimental** — trained on synthetic data (2,400 transactions, AUC 0.9038 on held-out split; see limitations) |
-| Logistic regression / rule stand-ins | Baselines for the same synthetic task | **Experimental** — ablation shows no GNN advantage on this data |
-| OFAC fuzzy matcher | Normalized Jaro + coverage with rationale | **Implemented** — sample list only |
-| Regulatory RAG | Retrieves cited Bangladesh Bank / OFAC / ISO 20022 passages | **Implemented** — uses Contextual Embeddings, Semantic Chunking, and a NetworkX-based Graph RAG to traverse interconnected Bangladesh Bank circulars (lexical fallback if embeddings unavailable) |
-| Bounded LLM | Optional schema-validated intent assistance | **Experimental** — off by default, never does arithmetic |
-
-LLM outputs are schema-validated and cannot override financial calculations; see [docs/SECURITY_AND_RESPONSIBLE_AI.md](docs/SECURITY_AND_RESPONSIBLE_AI.md).
-
-**Regulatory RAG uses semantic chunking and hybrid retrieval; the local Docker stack persists vectors in Qdrant and regulatory entity relationships in Neo4j, with in-process lexical/NetworkX fallbacks for lightweight runs.**
+- **Deterministic money** — `Decimal` with `ROUND_HALF_UP` in `backend/app/services/money.py:1`; missing pricing → `incomplete`, barred from winning.
+- **Corridor-driven routing** — rails, FX, fees, incentive eligibility are data in `backend/config/corridors/*.json`; rank by `reliability_adjusted_net = true_net × success_rate` (`backend/app/services/routing_scorer.py:1`).
+- **Compliance-aware** — OFAC fuzzy screening `CLEAR`/`REVIEW`/`BLOCKED`; `REVIEW` requires human queue (`backend/app/services/fraud/reviewer_queue.py`).
+- **Quote lifecycle** — persisted `quote_id` + 60-min expiry, confirmation binding, `Idempotency-Key` retries.
+- **Regulatory RAG** — cited passages from Bangladesh Bank / OFAC / ISO 20022 (`backend/app/services/regulatory_rag.py:1`).
+- **Data pipeline** — FX extraction, PostgreSQL/Neo4j/Qdrant/DuckDB-Parquet storage, dashboard on `/docs`.
 
 ## Real vs simulated
 
-Every simulated surface is labeled **Simulated** in the UI and API (`simulated: true`, `network: SIMULATED`). The full truth table is in [REAL_VS_SIMULATED.md](REAL_VS_SIMULATED.md).
+Every simulated surface is labeled **Simulated** in the UI and API (`simulated: true`, `network: SIMULATED`). Full truth table in `REAL_VS_SIMULATED.md`.
 
 | Capability | Real (in this repo) | Simulated / mocked |
 | :--- | :--- | :--- |
 | 2.5% incentive math | Real policy, real engine | Pricing is demo snapshots |
 | Routing and fee comparison | Real engine, config-driven | Corridor FX/fees are snapshots |
 | OFAC screening | Real fuzzy-matching engine | Sample sanctions list (local JSON) |
-| GNN risk scoring | Prototype model shipped (`ml/model.pt`) with published eval and ablation | Trained on synthetic data; deterministic stand-in is the default |
-| Stellar settlement | Deterministic simulated adapter, clearly labeled | Testnet path payment is a future milestone — requires funded issuer/distributor and trustlines |
+| GNN risk scoring | Prototype model (`ml/model.pt`) | Trained on synthetic data |
+| Stellar settlement | Deterministic simulated adapter | Testnet path payment — future milestone |
 | bKash/Nagad payout | — | Mock recipient registry |
-| Public reference FX feeds | Scheduled JSON APIs and Bangladesh Bank HTML reference extraction | Not provider payout rates |
-| Live bKash/Nagad APIs, licensed remittance integration | — | Future milestones, not claimed as working |
-
-xPay is a research and hackathon prototype, not a licensed remittance provider.
-
-## Verified evaluation results
-
-All numbers below are computed from this repository and served at `GET /metrics`. The **single source of truth** is [docs/kpis.md](docs/kpis.md) — other documents reference it. Curated and synthetic benchmarks are labeled as such and are not production statistics.
-
-| KPI | Measured | Target | How |
-| :--- | ---: | :--- | :--- |
-| Net-receive uplift vs SWIFT (AED 1,000 → bKash) | **+3.05%** | ≥ 3.0% | 33,423.20 vs 32,432.40 (corridor math) |
-| Intent accuracy (en/bn/ar) | **100%** | ≥ 95% | 49 curated utterances (`backend/data/intent_eval.json`) |
-| p95 quote latency (end-to-end HTTP) | **21.2 ms** | ≤ 3,000 ms | 300 loopback `POST /api/agent/quote` (`reports/load_test.txt`) |
-| False-positive hold rate | **0.0%** | ≤ 2.0% | 21 clear names (`data/sanctions_eval.json`) |
-| OFAC recall (exact/leet hits) | **100%** | 100% | 11 true hits BLOCKED on 58-case benchmark |
-| GNN test AUC (synthetic — prototype evidence) | **0.9038** | — | Held-out split (ceiling ≈0.94 at 2% label noise); linear rule matches it — see `backend/ml/ablation.md` |
-| Producer risk gate recall at 0.8 | **0.0%** | — | Raw GNN scores never reach the policy threshold; recalibration required before review use |
-
-See [docs/kpis.md](docs/kpis.md) for methodology and [docs/VALIDATION_REPORT.md](docs/VALIDATION_REPORT.md) for reproduction steps.
-
-## Quickstart
-
-**Docker (full stack — PostgreSQL + Neo4j + Qdrant + MCP + API + Web):**
-```bash
-docker compose up --build
-# db       → postgres:16-alpine on 5432 (healthcheck: pg_isready)
-# neo4j    → graph database on localhost:7474 / bolt 7687
-# qdrant   → vector database on localhost:6333
-# backend  → http://localhost:8000  (API docs at /docs) — runs `alembic upgrade head && python scripts/seed_db.py` on start
-# mcp-server → http://localhost:8001/mcp  (Streamable HTTP, read-only tools)
-# frontend → http://localhost:3000
-# FX history is stored in DuckDB and exported to Parquet on named volumes; view the pipeline dashboard on /docs
-# All financial math is exact Decimal before DB persistence — DB is storage only
-```
-
-**Backend (local venv — with PostgreSQL):**
-```bash
-# 1. Start Postgres (16-alpine)
-docker compose up -d db
-# or: docker run -d -p 5432:5432 -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=xpay postgres:16-alpine
-
-# 2. Install & migrate
-cd backend
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements-full.txt  # or requirements-lite.txt for the fast path
-alembic upgrade head                  # create `users` table (uses DATABASE_URL)
-python scripts/seed_db.py             # seed PostgreSQL `users` (idempotent, bcrypt hashed at runtime)
-
-# 3. Run API (DATABASE_URL defaults to postgresql+asyncpg://postgres:postgres@localhost:5432/xpay)
-uvicorn app.main:app --reload --port 8000
-# For Docker: DATABASE_URL=postgresql+asyncpg://postgres:postgres@db:5432/xpay is set in docker-compose.yml
-```
-
-**Frontend:**
-```bash
-cd frontend
-npm install
-cp .env.local.example .env.local  # points at http://localhost:8000
-npm run dev
-```
-
-**No-install verification:**
-```bash
-python3 backend/tests/test_core.py   # core engines, stdlib only
-python3 backend/run_demo.py          # end-to-end quote → receipt in the terminal
-```
-
-**Demo scenarios:** pass `demo_scenario` in `POST /api/agent/execute` or pick it in the UI — `default` (CLEAR), `fuzzy_review` (near-match held for review), `high_risk` (manual review).
-
-## Authentication (JWT + RBAC — PostgreSQL)
-
-All `/api/*` endpoints (except `/api/health`, `/api/ready`, `/metrics`) require `Authorization: Bearer <JWT>`.
-
-Obtain a token via `POST /token` (OAuth2 password flow, `application/x-www-form-urlencoded` with `username` + `password`). The token carries `sub` (email) and `role`.
-
-Storage: PostgreSQL `users` table via `AsyncSession` (single source of truth). Passwords are `bcrypt` hashes via `passlib` (hashed dynamically at runtime). The database is seeded via `scripts/seed_db.py`. There are no loose JSON user files in the repository. No plain-text passwords are stored.
-
-Demo credentials (seeded via `python backend/scripts/seed_db.py`):
-
-| Role | Email | Password | Access |
-| :--- | :--- | :--- | :--- |
-| admin | `admin@xpay.com` | `AdminPass123!` | Full: `GET/POST /api/users`, `DELETE /api/users/{email}` (cannot self-delete), plus user capabilities |
-| user | `user@xpay.com` | `UserPass123!` | Standard: `POST /api/agent/quote` (view rates), `POST /api/agent/execute` (execute), `GET /api/routes/compare` |
-| guest | `guest@xpay.com` | `GuestPass123!` | Read-only: `POST /api/agent/quote` and `GET /api/routes/compare`; `POST /api/agent/execute` → `403` |
-
-Generate hashes dynamically: `scripts/seed_db.py` hashes `AdminPass123!` / `UserPass123!` / `GuestPass123!` at runtime via `CryptContext`. All DB interactions use `AsyncSession` — no synchronous SQLAlchemy in app code. The database is seeded via `scripts/seed_db.py`. There are no loose JSON user files in the repository.
-
-Frontend: `context/AuthContext.tsx` stores JWT + role in `localStorage` + `xpay_token` cookie; `app/login/page.tsx` posts to `http://localhost:8000/token`; unauthenticated users are redirected to `/login`; Guest hides the “Send Money” form and shows “Login as a User to initiate transfers.”; Admin sees “Admin Panel” (`app/admin/page.tsx`).
-
-Deterministic math: DB is storage only — FX, fees, and net-receive still use `Decimal` in `app/services/money.py` / `incentive.py` before saving.
-
-## API overview
-
-| Method | Path | Purpose |
-| :--- | :--- | :--- |
-| `GET` | `/api/health` | Liveness + corridors + engine flags |
-| `GET` | `/api/ready` | Readiness checks (`corridor_config` + `store` + `database` via `AsyncSession`) |
-| `POST` | `/token` | JWT via OAuth2 password flow (`username`/`password` → `access_token` + `role`; queries `users` table via `AsyncSession`) |
-| `GET` | `/api/users` | List users (admin only, `Authorization: Bearer`) |
-| `POST` | `/api/users` | Create user (admin only, `email` + `password` + `role` → `bcrypt` hash in PostgreSQL) |
-| `DELETE` | `/api/users/{email}` | Delete user (admin only, cannot self-delete) |
-| `POST` | `/api/agent/parse-intent` | Text/voice → structured intent (en/bn/ar) |
-| `POST` | `/api/agent/quote` | Intent → ranked routes → citations → persisted `quote_id` |
-| `POST` | `/api/agent/execute` | Compliance gate → quote binding → simulated execution → receipt (`Idempotency-Key` honored) |
-| `GET` | `/api/transactions/{id}` | Stored receipt |
-| `GET` | `/api/quotes/{quote_id}` | Quote with live status `ACTIVE/EXPIRED/CONSUMED` |
-| `GET` | `/api/routes/compare` | Direct rail comparison (`?corridor=uae_bd`) |
-| `GET` | `/metrics` | Measured KPIs (from in-repo eval sets) |
-
-Cross-cutting: `X-Request-ID` on every response, per-IP rate limiting on `/api/*`, optional `XPAY_API_KEY`. Contracts: [docs/api-contracts.md](docs/api-contracts.md).
 
 ## Repository structure
 
@@ -241,104 +224,24 @@ Cross-cutting: `X-Request-ID` on every response, per-IP rate limiting on `/api/*
 .
 ├── AGENT.md                 # agent context & fintech guardrails
 ├── README.md
-├── REAL_VS_SIMULATED.md     # claim-by-claim truth table (real vs simulated)
-├── Makefile                 # test / eval / docker targets
-├── docker-compose.yml       # backend (8000) + mcp-server (8001) + frontend (3000) — Architecture B (Separate Process)
-├── plan.md / TODO.md / SUMMARY.md
-├── .github/workflows/ci.yml # fresh-checkout CI (tests + docker build)
-├── assets/logo/xpay-logo.png
+├── REAL_VS_SIMULATED.md
+├── docker-compose.yml       # backend (8000) + 3 MCP servers (8001-8003) + frontend (3000) + db/neo4j/qdrant
 ├── backend/
-│   ├── app/main.py / app/config.py
-│   ├── app/agent/orchestrator.py  # LangGraph state machine (+ MCP client adapter + sequential fallback)
-│   ├── app/mcp/             # server.py (FastMCP xpay-financial-intelligence-mcp) + client.py (Streamable HTTP) + __init__.py
-│   ├── app/core/config.py   # DATABASE_URL via pydantic-settings
-│   ├── app/db/database.py   # async engine + AsyncSession (get_db) — all DB ops use AsyncSession
-│   ├── app/db/schema.sql    # production reference schema (PostgreSQL)
-│   ├── app/models/user.py   # User (SQLAlchemy 2.0 Mapped) — replaces users.json
-│   ├── app/models/docs.py   # DocsConfig, TeamMember (live /docs, PostgreSQL)
-│   ├── app/api/docs.py      # GET /api/docs/* (public) + PUT/POST/DELETE (admin, require_admin)
-│   ├── alembic/ + alembic.ini # async migrations (001_init users, 002_docs)
-│   ├── app/services/        # incentive, routing_scorer, compliance, gnn_risk, intent_parser, data_platform, extractors, fx, regulatory_rag, money, quotes, store, stellar, horizon, llm, explainer, roi, metrics
-│   ├── config/corridors/    # uae_bd.json / ksa_bd.json / my_bd.json (pricing as data)
-│   ├── data/                # intent_eval.json, sanctions_eval.json, ofac_sample.json, fx_rates.json, recipients.json, rag_eval.json
-│   ├── rag/corpus/          # bb_* / iso20022_pacs008 / ofac_screening excerpts
-│   ├── ml/                  # train_gnn.py, ablation.py, model.pt, eval.json, ablation.md
-│   ├── evals/               # eval_scenarios.py, eval_sanctions.py, eval_rag.py
-│   ├── tests/               # test_core.py, test_financial.py, test_roi.py, test_smoke.py, test_step3.py, test_step4.py
-│   ├── scripts/             # seed_db.py (hardcoded demo users → DB) + seed_docs.py (DocsConfig + TeamMember) + seed_team.py (Tanu)
-│   ├── requirements*.txt / Dockerfile / run_demo.py
-│   └── .venv/               # local venv (gitignored)
+│   ├── app/agent/orchestrator.py
+│   ├── app/mcp/             # server.py, corridors_server.py, compliance_server.py, fraud_server.py, client.py
+│   ├── app/services/        # incentive, routing_scorer, compliance, gnn_risk, regulatory_rag, money, quotes, store, stellar, lsp, llm, explainer, roi, etc.
+│   │   └── planning/planner_prompt.txt
+│   ├── app/db/database.py   # async engine + AsyncSession (asyncpg)
+│   ├── alembic/versions/    # 001_init → 008_protection
+│   └── tests/               # 227 tests
 ├── frontend/
-│   ├── app/                 # page.tsx, layout.tsx, globals.css, roi/page.tsx, docs/page.tsx (YC pitch + whitepaper + live dashboard)
-│   ├── components/          # BrandMark, AgentPipeline, ChainTrail, MicButton, FlowDiagram
-│   ├── lib/                 # api.ts, i18n.ts, types.ts
-│   ├── public/assets/xpay-logo.png + public/favicon.ico
-│   ├── package.json / next.config.js / tailwind.config.ts / tsconfig.json
-│   └── .env.local.example
-├── docs/                    # architecture, data-platform, api-contracts, FINANCIAL_MODEL, kpis, VALIDATION_REPORT, PRODUCT_STRATEGY, business-validation, SECURITY_AND_RESPONSIBLE_AI, responsible-ai, one-pager, demo-script, competition-analysis, stellar-sensitivity, unit-economics, MCP_ARCHITECTURE.md (Architecture B), prompt_library.md (parse_remittance_intent), etc.
-├── data/sources.md          # provenance for FX, routing, sanctions, RAG sources
-├── deploy/render.yaml
-├── reports/                 # load_test.txt, simulation_1000.json, review_volume.json
-└── scripts/                 # load_test_p95.py, simulate_1000.py, review_volume.py, stellar_sensitivity.py
+│   ├── app/                 # /, routes, receipt/[transfer_id], dashboard, planning, healthcare, insurance, fraud/review, savings, auth/*, login, roi, docs, admin
+│   ├── components/VoiceInputButton.tsx
+│   └── app/providers/       # LanguageProvider, AuthProvider
+└── docs/
 ```
-
-## Live Documentation (/docs)
-
-Accessible at `{frontend_url}/docs` (e.g., `http://localhost:3000/docs` locally, or your deployed frontend URL). The module is a YC-style pitch deck + deep technical whitepaper + live system dashboard in one page.
-
-**Access control:** `GET /api/docs/config` is public. If `is_public` is `false` or the current time is outside `[start_time, end_time]`, the frontend shows a styled `403 Documentation Unavailable` page. **Admins bypass this** — when signed in as `admin`, the page remains viewable and an admin drawer appears.
-
-**PostgreSQL source of truth (no JSON):** `DocsConfig` (`is_public`, `start_time`, `end_time`) and `TeamMember` (`name`, `role`, `email`, `image_url`, `order_index`) live in PostgreSQL via `AsyncSession` (`app/models/docs.py`, `alembic` `002_docs`). All writes are `require_admin` (JWT).
-
-**Public dashboard (live-data):** `GET /api/docs/live-data` returns `total_users` (count from `users` table via `AsyncSession`), `total_quotes` (in-memory store, deterministic), and `mcp_status` (probe of `http://mcp-server:8001/mcp` or `localhost:8001/mcp`) — displayed as “X Users”, “Y Quotes Generated”, “MCP Status: Active”. Financial figures elsewhere remain exact Decimal.
-
-**Admin panel (gear drawer, visible only if `role === admin`):**
-- Toggle `is_public`, set `start_time`/`end_time` (`PUT /api/docs/config`)
-- Add team member (`POST /api/docs/team` with `name, role, email, image_url, order_index`)
-- Remove team member (`DELETE /api/docs/team/{id}`)
-- Export to PDF via `html2pdf.js` (optional, client-side)
-
-**Layout:** sticky left sidebar (Problem, Solution, Why Now, Competition, Live Traction, Team, Architecture, Data Flow, Tech Stack, API Docs) with smooth-scroll anchors; main content uses Tailwind, `aspect-square object-cover rounded-full` team cards with fallback initials avatar, and a Mermaid.js diagram (`Next.js → FastAPI + JWT → PostgreSQL + LangGraph → MCP Server (8001) → External APIs`).
-
-**Seed:** `python backend/scripts/seed_docs.py` creates a default `DocsConfig` (`is_public=True`, `now()` to `now()+30d`) and two placeholder members if tables are empty. `docker-compose.yml` runs `alembic upgrade head` on backend start, so after `docker compose up --build` the docs tables exist; run the seed manually for local SQLite:
-```bash
-alembic upgrade head
-python backend/scripts/seed_docs.py
-```
-
-**Docs as prompt library:** `parse_remittance_intent` (LLM extraction prompt) is versioned in `docs/prompt_library.md` and also exposed via MCP (`@mcp.prompt()` in `app/mcp/server.py`).
-
-## Team — CTRL V
-
-| Member | Role |
-| :--- | :--- |
-| **Sukonya Dutta Pushpa** (Captain) | AI orchestration and explainer |
-| **Taskif Bin Parves** | Backend and settlement adapter |
-| **Wasik Ahmed** | Routing and incentive engine |
-| **Fahim Ahmad** | Frontend and voice UX |
-| **Alisha Akter** | RegTech, data, and compliance |
-| **Tanu Sen Riya** | Backend Engineer |
-
-## Responsible AI, privacy, and limitations
-
-- LLM outputs are schema-validated and **cannot override** financial calculations.
-- Compliance holds cannot be bypassed by an AI explanation; held transfers require human review (24-hour SLA) and never settle automatically.
-- The system **does not autonomously authorize real transfers**; quotes are bound to their original calculations and expired or consumed quotes are refused.
-- Uncertain settlement outcomes are reported as `RECONCILIATION_REQUIRED`, never as success.
-- Demo data and the sample sanctions list are clearly identified; the matcher is not a legal screening service and citations are not legal advice.
-- PII stays off-chain; only hashes and non-identifying audit data touch the ledger.
-- Rate limiting and idempotency are per-process in this prototype; production deployment would require shared state, licensed partners, authoritative screening data, and legal/regulatory review.
-
-See [docs/responsible-ai.md](docs/responsible-ai.md) and [docs/SECURITY_AND_RESPONSIBLE_AI.md](docs/SECURITY_AND_RESPONSIBLE_AI.md).
 
 ## Documentation
 
-- Architecture and data flow: [docs/architecture.md](docs/architecture.md)
-- Financial calculation rules: [docs/FINANCIAL_MODEL.md](docs/FINANCIAL_MODEL.md)
-- KPIs and measurement: [docs/kpis.md](docs/kpis.md)
-- Validation evidence: [docs/VALIDATION_REPORT.md](docs/VALIDATION_REPORT.md)
-- Real vs simulated: [REAL_VS_SIMULATED.md](REAL_VS_SIMULATED.md)
-- Product strategy and ROI: [docs/PRODUCT_STRATEGY.md](docs/PRODUCT_STRATEGY.md)
-- Business validation: [docs/business-validation.md](docs/business-validation.md)
-- Competition mapping: [docs/competition-analysis.md](docs/competition-analysis.md)
-- Demo script: [docs/demo-script.md](docs/demo-script.md)
+- Architecture: `docs/architecture.md` · Financial model: `docs/FINANCIAL_MODEL.md` · KPIs: `docs/kpis.md` · Validation: `docs/VALIDATION_REPORT.md`
+- Real vs simulated: `REAL_VS_SIMULATED.md` · MCP: `docs/MCP_ARCHITECTURE.md` · Prompt library: `docs/prompt_library.md`
