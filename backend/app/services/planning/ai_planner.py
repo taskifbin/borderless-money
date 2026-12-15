@@ -16,9 +16,20 @@ from app.services.money import D, quantize
 log = logging.getLogger(__name__)
 
 PROMPT_PATH = Path(__file__).with_name("planner_prompt.txt")
-try:
-    SYSTEM_PROMPT = PROMPT_PATH.read_text(encoding="utf-8")
-except Exception:  # noqa: BLE001 — LLM boundary must never crash
+# Canonical prompt lives at repo_root/prompts/planner/v1.system.txt — try there first, then fallback to legacy path (drift prevention).
+PROMPT_CANDIDATES = [
+    Path(__file__).resolve().parents[4] / "prompts" / "planner" / "v1.system.txt",
+    PROMPT_PATH,
+]
+SYSTEM_PROMPT = None
+for _p in PROMPT_CANDIDATES:
+    try:
+        if _p.exists():
+            SYSTEM_PROMPT = _p.read_text(encoding="utf-8")
+            break
+    except Exception:  # noqa: BLE001
+        continue
+if SYSTEM_PROMPT is None:
     SYSTEM_PROMPT = "You are a household financial planner. Output JSON only."
 
 FLOORS = {"Household Expenses": 30, "Emergency Fund": 5}

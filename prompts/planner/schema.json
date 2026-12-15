@@ -1,0 +1,125 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "xPay Planner Draft Output",
+  "description": "Strict JSON schema for household budget planner LLM output. Percentages are integers summing to 100; amounts are server-computed.",
+  "oneOf": [
+    {
+      "title": "draft_ready",
+      "type": "object",
+      "required": ["status", "draft"],
+      "properties": {
+        "status": { "const": "draft_ready" },
+        "draft": {
+          "type": "object",
+          "required": ["monthly_amount", "currency", "categories"],
+          "properties": {
+            "monthly_amount": {
+              "type": "string",
+              "pattern": "^\\d+\\.\\d{2}$",
+              "description": "Monthly amount as string with two decimals, e.g. '50000.00'"
+            },
+            "currency": { "const": "BDT" },
+            "categories": {
+              "type": "array",
+              "minItems": 4,
+              "maxItems": 7,
+              "items": {
+                "type": "object",
+                "required": ["name_en", "name_bn", "percentage", "rationale_en", "rationale_bn"],
+                "properties": {
+                  "name_en": { "type": "string", "minLength": 1 },
+                  "name_bn": { "type": "string", "minLength": 1 },
+                  "percentage": { "type": "integer", "minimum": 0, "maximum": 100 },
+                  "rationale_en": { "type": "string", "minLength": 5 },
+                  "rationale_bn": { "type": "string", "minLength": 1 }
+                },
+                "additionalProperties": false
+              }
+            },
+            "assumptions_en": { "type": "array", "items": { "type": "string" } },
+            "assumptions_bn": { "type": "array", "items": { "type": "string" } },
+            "warnings_en": { "type": "array", "items": { "type": "string" } },
+            "warnings_bn": { "type": "array", "items": { "type": "string" } },
+            "amounts": {
+              "type": "array",
+              "description": "Server-computed amounts (optional in LLM output; server fills via allocate_amounts)",
+              "items": { "type": "string", "pattern": "^\\d+\\.\\d{2}$" }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "needs_clarification",
+      "type": "object",
+      "required": ["status", "questions"],
+      "properties": {
+        "status": { "const": "needs_clarification" },
+        "questions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["id", "text_en", "text_bn"],
+            "properties": {
+              "id": { "type": "string" },
+              "text_en": { "type": "string" },
+              "text_bn": { "type": "string" },
+              "default_hint_en": { "type": "string" },
+              "default_hint_bn": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "rejected",
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": { "const": "rejected" },
+        "reason_en": { "type": "string" },
+        "reason_bn": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "infeasible",
+      "type": "object",
+      "required": ["status", "infeasible"],
+      "properties": {
+        "status": { "const": "infeasible" },
+        "infeasible": {
+          "type": "object",
+          "required": ["reason_en", "reason_bn"],
+          "properties": {
+            "reason_en": { "type": "string" },
+            "reason_bn": { "type": "string" },
+            "tradeoffs_en": { "type": "array", "items": { "type": "string" } },
+            "tradeoffs_bn": { "type": "array", "items": { "type": "string" } },
+            "tradeoffs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["id", "title_en", "title_bn", "tradeoff_draft"],
+                "properties": {
+                  "id": { "type": "string" },
+                  "title_en": { "type": "string" },
+                  "title_bn": { "type": "string" },
+                  "tradeoff_draft": { "type": "object" }
+                }
+              }
+            },
+            "editable_draft": { "type": "object" }
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

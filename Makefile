@@ -77,3 +77,12 @@ docker-up:
 
 ci-local: smoke test eval-sanctions eval-rag scenarios
 	@echo "CI-equivalent local run: ALL GREEN"
+
+up:
+	docker compose up -d --build
+
+seed:
+	docker compose exec backend python scripts/seed_db.py
+
+tunnel:
+	./scripts/tunnel.sh
