@@ -261,9 +261,13 @@ def score_routes_node(state: AgentState) -> dict:
     # Normalize: Corridors MCP returns {"routes": [...]} with string Decimals; legacy returns {"routes":...} or list
     if isinstance(mcp_result, dict) and "routes" in mcp_result:
         routes = mcp_result["routes"]
-        # If routes contain string Decimals (corridors MCP), they remain; orchestrator works with both
         if deadline is not None:
-            log.append(f"Deadline filter applied (via MCP): {len(routes)} route(s) arrive within {deadline:g}h.")
+            # Corridors MCP does not filter by deadline — filter here for determinism
+            before = len(routes)
+            routes = [r for r in routes if r.get("settlement_time_hrs", 999) <= deadline]
+            if not routes:
+                raise ValueError(f"No route arrives within {deadline}h for '{payout}'")
+            log.append(f"Deadline filter applied (via MCP): {len(routes)}/{before} route(s) arrive within {deadline:g}h.")
     else:
         # Try legacy MCP path before direct fallback (keeps old server working when corridors server down)
         legacy = _mcp_call_or_fallback(
@@ -273,12 +277,16 @@ def score_routes_node(state: AgentState) -> dict:
         )
         if isinstance(legacy, dict) and "routes" in legacy:
             routes = legacy["routes"]
+            if deadline is not None:
+                routes = [r for r in routes if r.get("settlement_time_hrs", 999) <= deadline]
+                if not routes:
+                    raise ValueError(f"No route arrives within {deadline}h for '{payout}'")
         else:
             routes = legacy if isinstance(legacy, list) else _fallback_legacy()
-
-    if deadline is not None and not any("routes" in str(mcp_result) for _ in []):
-        # Keep original deadline log if not already logged via MCP
-        pass
+            if deadline is not None and routes:
+                routes = [r for r in routes if r.get("settlement_time_hrs", 999) <= deadline]
+                if not routes:
+                    raise ValueError(f"No route arrives within {deadline}h for '{payout}'")
 
     best = routes[0]
     priced = [r for r in routes if r["breakdown"]["true_net_receive_bdt"] is not None]

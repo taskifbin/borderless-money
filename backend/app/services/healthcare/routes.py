@@ -156,6 +156,8 @@ async def search_providers(
             "name_bn": p.name_bn,
             "type": p.type,
             "verification_status": p.verification_status,
+            "verification_source_url": p.verification_source_url,
+            "verified_at": p.verified_at.isoformat() if p.verified_at else None,
             "address": p.address,
             "phone": p.phone,
             "payment_methods": p.payment_methods,
@@ -286,6 +288,34 @@ async def create_invoice(
         "payment_ref": invoice.payment_ref,
         "created_at": invoice.created_at.isoformat() if invoice.created_at else None,
     }
+
+
+@router.get("/invoices")
+async def list_invoices(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _ensure_healthcare_schema(db)
+    from sqlalchemy import select
+    from app.models.healthcare import HealthcareInvoice
+    result = await db.execute(select(HealthcareInvoice).where(HealthcareInvoice.recipient_id == current_user.id).order_by(HealthcareInvoice.created_at.desc()))
+    invoices = result.scalars().all()
+    return [
+        {
+            "invoice_id": inv.invoice_id,
+            "quote_id": inv.quote_id,
+            "provider_id": inv.provider_id,
+            "recipient_id": inv.recipient_id,
+            "amount": float(inv.amount),
+            "amount_exact": str(inv.amount),
+            "currency": inv.currency,
+            "consent_scope": inv.consent_scope,
+            "paid_at": inv.paid_at.isoformat() if inv.paid_at else None,
+            "payment_ref": inv.payment_ref,
+            "created_at": inv.created_at.isoformat() if inv.created_at else None,
+        }
+        for inv in invoices
+    ]
 
 
 @router.post("/emergency-alerts/opt-in")

@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
-import { Mic, MicOff } from "lucide-react";
+import { VoiceInputButton } from "@/components/VoiceInputButton";
+import { useLang } from "@/app/providers/LanguageProvider";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
 function authHeaders(): Record<string,string>{
@@ -26,22 +27,8 @@ export function AiPlanPrompt({ onDraft }: { onDraft: (d: PlanDraft | null) => vo
   const [rejected, setRejected] = useState<string|null>(null);
   const [error, setError] = useState<string|null>(null);
   const [infeasible, setInfeasible] = useState<any|null>(null);
-  const [listening, setListening] = useState(false);
-  const isBn = typeof document !== "undefined" && document.documentElement.lang === "bn";
-
-  function startVoice(){
-    const SR: any = (window as any).webkitSpeechRecognition || (window as any).SpeechRecognition;
-    if(!SR){ setError("Voice not supported in this browser"); return; }
-    const rec = new SR();
-    rec.lang = isBn ? "bn-BD" : "en-US";
-    rec.interimResults = false;
-    rec.maxAlternatives = 1;
-    rec.onstart = () => setListening(true);
-    rec.onend = () => setListening(false);
-    rec.onerror = () => setListening(false);
-    rec.onresult = (e:any)=>{ const t=e.results[0][0].transcript; setPrompt(p=> (p? p+" " : "")+t); };
-    try{ rec.start(); }catch(e:any){ setError(String(e)); }
-  }
+  const { lang } = useLang();
+  const isBn = lang==="bn";
 
   async function submit(text: string) {
     if (!text.trim()) return;
@@ -86,22 +73,22 @@ export function AiPlanPrompt({ onDraft }: { onDraft: (d: PlanDraft | null) => vo
       </p>
       <div className="relative mt-3">
         <textarea
-          className="w-full rounded-lg border border-[#DCE3EC] p-3 pr-12 text-sm focus:border-[#0070E0] focus:ring-2 focus:ring-[#0070E0]/20 outline-none"
+          className="w-full rounded-lg border border-[#DCE3EC] p-3 pr-12 text-sm focus:border-[var(--xpay-primary)] focus:ring-2 focus:ring-[var(--xpay-primary)]/20 outline-none"
           rows={4}
           placeholder={'Example: "I send 50,000 taka. My son is in class 8, my mother has diabetes." / "আমি ৫০,০০০ টাকা পাঠাই, ছেলে অষ্টম শ্রেণিতে, মায়ের ডায়াবেটিস"'}
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
         />
-        <button type="button" onClick={startVoice} title={listening?"Listening…":"Voice input"} className={`absolute right-2 top-2 h-8 w-8 rounded-full border flex items-center justify-center ${listening?"bg-[#B42318] text-white border-[#B42318] animate-pulse":"bg-white border-[#DCE3EC] text-[#64748B] hover:text-[#0C2340]"}`}>
-          {listening? <MicOff size={14}/>: <Mic size={14}/>}
-        </button>
+        <div className="absolute right-2 top-2">
+          <VoiceInputButton lang={lang as any} onTranscript={(t)=> setPrompt(p=> (p? p+" " : "")+t)} />
+        </div>
       </div>
       <p className="mt-1 text-xs text-[#94A3B8]">Voice-friendly: {isBn?"বাংলা বা ইংরেজিতে বলুন":"say amounts in English or বাংলা"} — tap mic</p>
       <div className="mt-3 flex items-center gap-2">
         <button
           onClick={() => submit(prompt)}
           disabled={!prompt.trim() || loading}
-          className="rounded-lg bg-[#0070E0] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 hover:bg-[#005FC2] flex items-center gap-2"
+          className="rounded-lg bg-[var(--xpay-primary)] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 hover:bg-[var(--xpay-primary-hover)] flex items-center gap-2"
         >
           {loading && <span className="h-3 w-3 rounded-full border-2 border-white border-t-transparent animate-spin" />}
           {loading ? "Planning…" : "Create a draft plan"}
@@ -121,7 +108,7 @@ export function AiPlanPrompt({ onDraft }: { onDraft: (d: PlanDraft | null) => vo
               <span>{isBn ? q.text_bn : q.text_en}</span>
               <button
                 onClick={() => submit(`${prompt}\n${q.id}: ${q.default_hint_en}`)}
-                className="text-xs text-[#0070E0] underline"
+                className="text-xs text-[var(--xpay-primary)] underline"
               >
                 {isBn ? q.default_hint_bn : q.default_hint_en}
               </button>

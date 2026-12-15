@@ -20,6 +20,7 @@ from app.models.healthcare import (
     HealthcareQuote,
 )
 from app.models.insurance import ClaimReferral, InsurancePartner, InsurancePolicy, InsuranceProduct
+from app.models.protection import HealthVoucher, ProtectionPointsLedger, UserProtectionStatus, XpayBenefitPolicy
 from app.models.savings import SavingsPlan
 from app.models.savings_payment import DpsInstallmentPayment
 from app.models.user import User
@@ -52,4 +53,8 @@ __all__ = [
     "HealthcareEmergencyOptIn",
     "HealthcareEmergencyAlert",
     "HealthcareConsentAudit",
+    "HealthVoucher",
+    "ProtectionPointsLedger",
+    "UserProtectionStatus",
+    "XpayBenefitPolicy",
 ]

@@ -29,6 +29,13 @@ from decimal import ROUND_HALF_UP
 from app.services import corridor as corridor_cfg
 from app.services.incentive import calculate_true_net_receive, calculate_true_net_receive_exact
 from app.services.money import D, quantize, to_number
+try:
+    from app.services.protection.tiers import is_pathway_rail, points_for_transfer  # type: ignore
+except Exception:  # pragma: no cover
+    def is_pathway_rail(name: str) -> bool:  # type: ignore
+        return False
+    def points_for_transfer(amount, is_pathway):  # type: ignore
+        return 0
 
 _DISPLAY = D("0.01")
 _SUCCESS_PRECISION = D("0.0001")
@@ -66,7 +73,9 @@ def score_routes(amount_source, payout_method: str = "BKASH",
         fee_total = None if rail_fee is None else D(rail_fee) + D(lm_fee)
         hours = rail["hours"] + extra_h
         success = D(rail["success_rate"]) * D(succ)
-        name = f"{rail_name} → {payout_method}"
+        # Display name for card rails — keep internal rail id snake_case but show nice label
+        display_name = {"visa_direct": "Visa Direct", "mastercard_send": "Mastercard Send"}.get(rail_name, rail_name)
+        name = f"{display_name} → {payout_method}"
         priced = calculate_true_net_receive_exact(
             amount, rail["fx"], fee_total, route=name, settlement_time_hrs=hours,
             currency_source=src_ccy, dest_currency=dest_ccy,
@@ -117,6 +126,27 @@ def score_routes(amount_source, payout_method: str = "BKASH",
         }
         route["breakdown"]["incentive_eligible"] = eligible
         route["breakdown"]["hops"] = rail.get("hops", [src_ccy, dest_ccy])
+        # --- xPay Pathway deterministic benefit (no cash mutation) ---
+        try:
+            is_pathway = is_pathway_rail(route["name"])
+            route["is_xpay_pathway"] = bool(is_pathway)
+            route["pathway_label_en"] = "xPay Pathway · Earns Health & Insurance Benefit" if is_pathway else None
+            route["pathway_label_bn"] = "এক্সপে পথ · স্বাস্থ্য ও বীমা সুবিধা অর্জন" if is_pathway else None
+            # protection points if this route were sent with current amount
+            try:
+                pts = points_for_transfer(D(amount), bool(is_pathway))
+                route["protection_points_if_sent"] = int(pts) if pts is not None else None
+            except Exception:
+                route["protection_points_if_sent"] = None
+            # estimated benefit: simple — if pathway and amount >= threshold, show points
+            route["estimated_benefit_value_bdt"] = None
+            route["unlocks_after_this_transfer"] = False
+            route["points_to_next_tier"] = None
+        except Exception:
+            route["is_xpay_pathway"] = False
+            route["pathway_label_en"] = None
+            route["pathway_label_bn"] = None
+            route["protection_points_if_sent"] = None
         scored.append(route)
 
     if deadline_hours is not None:

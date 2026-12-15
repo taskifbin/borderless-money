@@ -5,14 +5,14 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        ink: "#0C2340",
+        ink: "var(--xpay-ink)",
         body: "#33415C",
-        muted: "#64748B",
+        muted: "var(--xpay-text-muted)",
         subtle: "#94A3B8",
-        line: "#DCE3EC",
+        line: "var(--xpay-border)",
         lineStrong: "#C7D2DF",
-        surface: "#FFFFFF",
-        bg: "#F4F7FB",
+        surface: "var(--xpay-bg)",
+        bg: "var(--xpay-bg-subtle)",
         blue: "#0070E0",
         blueHover: "#005FC2",
         bluePressed: "#00429A",
@@ -26,6 +26,8 @@ const config: Config = {
         warningTint: "#FDF1E3",
         danger: "#B42318",
         dangerTint: "#FDECEA",
+        primary: { DEFAULT: "var(--xpay-primary)", hover: "var(--xpay-primary-hover)" },
+        accent: { DEFAULT: "var(--xpay-accent)", hover: "var(--xpay-accent-hover)" },
       },
     },
   },

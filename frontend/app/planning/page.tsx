@@ -109,7 +109,7 @@ function TopBar({lang,onLang}:{lang:Lang;onLang:(l:Lang)=>void}){
           <a href="/" className="flex items-center"><BrandMark/></a>
           <nav className="hidden sm:flex items-center gap-6 text-sm">
             <a href="/" className="text-[#64748B] hover:text-[#0C2340]">{t.navSend}</a>
-            <a href="/planning" className="border-b-2 border-[#0070E0] text-[#0C2340] font-medium pb-1">Planning</a>
+            <a href="/planning" className="border-b-2 border-[var(--xpay-primary)] text-[#0C2340] font-medium pb-1">Planning</a>
             <a href="/roi" className="text-[#64748B] hover:text-[#0C2340]">{t.navRoi}</a>
           </nav>
         </div>
@@ -123,7 +123,7 @@ function TopBar({lang,onLang}:{lang:Lang;onLang:(l:Lang)=>void}){
               <span className="hidden lg:inline-flex items-center gap-1.5 rounded-full border border-[#DCE3EC] bg-[#F4F7FB] px-2.5 py-1 text-xs font-medium text-[#0C2340]"><User size={12}/>{email} · {role}</span>
               <button onClick={()=>{logout();router.push("/login");}} className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE3EC] bg-white px-3 py-1.5 text-xs font-semibold text-[#0C2340]"><LogOut size={14}/>Logout</button>
             </div>
-          ):(<a href="/login" className="rounded-lg bg-[#0070E0] px-3 py-1.5 text-xs font-semibold text-white">Login</a>)}
+          ):(<a href="/login" className="rounded-lg bg-[var(--xpay-primary)] px-3 py-1.5 text-xs font-semibold text-white">Login</a>)}
         </div>
         <button className="sm:hidden flex h-9 w-9 items-center justify-center rounded-lg border border-[#DCE3EC]" onClick={()=>setMenuOpen(!menuOpen)}>{menuOpen?<X size={18}/>:<Menu size={18}/>}</button>
       </div>
@@ -148,7 +148,7 @@ function ConsentBanner({status, lang, onAccept, onRevoke, canAct, isSolo}:{statu
 
 // Interactive Donut for allocations
 function AllocationDonut({categories, currency}:{categories:{name:string; allocated_percentage:number; allocated_amount:number}[]; currency:string}){
-  const colors=["#0070E0","#10B981","#F59E0B","#EF4444","#8B5CF6","#06B6D4","#EC4899","#84CC16"];
+  const colors=["var(--xpay-primary)","#10B981","#F59E0B","#EF4444","#8B5CF6","#06B6D4","#EC4899","#84CC16"];
   const [hover,setHover]=useState<number|null>(null);
   const total = categories.reduce((s,c)=>s+c.allocated_percentage,0) || 100;
   let acc=0;
@@ -177,7 +177,7 @@ function AllocationDonut({categories, currency}:{categories:{name:string; alloca
         <text x={cx} y={cy+22} textAnchor="middle" className="text-[10px] fill-[#64748B] xpay-mono">{hovered? `${hovered.allocated_amount.toFixed(0)} ${currency}` : ""}</text>
       </svg>
       <div className="mt-2 flex flex-wrap justify-center gap-2 max-w-[260px]">
-        {segments.map((s,i)=><span key={i} onMouseEnter={()=>setHover(i)} onMouseLeave={()=>setHover(null)} className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-xs cursor-pointer ${hover===i?"bg-[#E8F1FC] border-[#0070E0] text-[#0C2340]":"bg-white border-[#DCE3EC] text-[#64748B]"}`}><span className="h-2 w-2 rounded-full" style={{background:s.color}}/>{s.name} {s.allocated_percentage.toFixed(0)}%</span>)}
+        {segments.map((s,i)=><span key={i} onMouseEnter={()=>setHover(i)} onMouseLeave={()=>setHover(null)} className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-xs cursor-pointer ${hover===i?"bg-blue-50 border-[var(--xpay-primary)] text-[#0C2340]":"bg-white border-[#DCE3EC] text-[#64748B]"}`}><span className="h-2 w-2 rounded-full" style={{background:s.color}}/>{s.name} {s.allocated_percentage.toFixed(0)}%</span>)}
       </div>
     </div>
   );
@@ -190,11 +190,11 @@ function InteractiveBarChart({data}:{data:{name:string;planned:number;spent:numb
   return (
     <div className="space-y-3">
       {data.map((r,i)=>(
-        <div key={r.name} className={`rounded-lg border p-3 transition ${hover===i?"border-[#0070E0] bg-[#E8F1FC]":"border-[#DCE3EC] bg-white"}`} onMouseEnter={()=>setHover(i)} onMouseLeave={()=>setHover(null)}>
+        <div key={r.name} className={`rounded-lg border p-3 transition ${hover===i?"border-[var(--xpay-primary)] bg-blue-50":"border-[#DCE3EC] bg-white"}`} onMouseEnter={()=>setHover(i)} onMouseLeave={()=>setHover(null)}>
           <div className="flex justify-between text-xs"><span className="font-semibold text-[#0C2340]">{r.name}</span><span className={`xpay-mono ${r.utilization_pct>100?"text-[#B42318] font-bold": r.utilization_pct>80?"text-[#B45309]":"text-[#64748B]"}`}>{r.utilization_pct.toFixed(1)}% used • {r.spent}/{r.planned} {r.currency}</span></div>
           <div className="mt-2 relative h-6 rounded-full bg-[#F4F7FB] overflow-hidden flex p-1 gap-1">
             <div className="h-full rounded-full bg-[#DCE3EC] transition-all" style={{width: `${(r.planned/max)*100}%`}} title={`Planned ${r.planned}`} />
-            <div className={`absolute left-1 top-1 bottom-1 rounded-full transition-all ${r.utilization_pct>100?"bg-[#B42318]": r.utilization_pct>80?"bg-[#F59E0B]":"bg-[#0070E0]"}`} style={{width: `calc(${(r.spent/max)*100}% - 4px)`}} />
+            <div className={`absolute left-1 top-1 bottom-1 rounded-full transition-all ${r.utilization_pct>100?"bg-[#B42318]": r.utilization_pct>80?"bg-[#F59E0B]":"bg-[var(--xpay-primary)]"}`} style={{width: `calc(${(r.spent/max)*100}% - 4px)`}} />
           </div>
           <div className="mt-1.5 flex justify-between text-[11px] text-[#94A3B8] xpay-mono"><span>Planned {r.planned.toFixed(2)}</span><span>Spent {r.spent.toFixed(2)} • Rem {r.remaining.toFixed(2)}</span></div>
           {hover===i && <div className="mt-2 rounded-lg bg-[#0C2340] text-white px-3 py-2 text-xs flex justify-between"><span>{r.name}: spent {r.spent.toFixed(2)} of {r.planned.toFixed(2)} {r.currency}</span><span className={r.utilization_pct>100?"text-[#FCA5A5]":"text-[#93C5FD]"}>{r.remaining>=0? `${r.remaining.toFixed(2)} left` : `over by ${Math.abs(r.remaining).toFixed(2)}`}</span></div>}
@@ -348,23 +348,22 @@ export default function PlanningPage(){
     const nd={...detail, categories: detail.categories.map((c:any,i:number)=> i===idx? {...c, allocated_percentage:pct, allocated_amount: (Number(detail.monthly_expected_amount)*pct/100).toFixed(2)}:c)};
     setDetail(nd);
   };
-  if(authLoading) return <div className="min-h-screen flex items-center justify-center bg-[#F4F7FB]"><Loader2 className="animate-spin text-[#0070E0]" size={32}/></div>;
+  if(authLoading) return <div className="min-h-screen flex items-center justify-center bg-[#F4F7FB]"><Loader2 className="animate-spin text-[var(--xpay-primary)]" size={32}/></div>;
   if(!isAuthenticated) return null;
   const monthlyD=Number(monthlyAmount||0);
   const isSolo = detail && (detail.recipient_id===null || detail.recipient_id===undefined) && !detail.recipient_email;
   const canLogExpense = detail && (detail.role==="RECIPIENT" || isSolo);
   return (
     <div className="xpay-shell min-h-screen flex flex-col">
-      <TopBar lang={lang} onLang={switchLang}/>
       <main className="flex-1 xpay-container py-6 space-y-6">
         <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
           <div>
-            <a href="/" className="text-sm text-[#0070E0] hover:underline">{t.backToSend}</a>
+            <a href="/" className="text-sm text-[var(--xpay-primary)] hover:underline">{t.backToSend}</a>
             <h1 className="mt-2 text-[28px] font-bold tracking-tight text-[#0C2340]">{t.title}</h1>
             <p className="mt-1 text-sm text-[#64748B] max-w-[640px]">{t.subtitle} <span className="hidden sm:inline">· {t.voiceHint}</span></p>
             <p className="mt-1 text-xs text-[#94A3B8]">{t.interactiveHint}</p>
           </div>
-          <div className="hidden lg:flex items-center gap-2 rounded-full border border-[#DCE3EC] bg-white px-3 py-1.5 text-xs text-[#64748B]"><Wallet size={14} className="text-[#0070E0]"/>Personal or shared — your choice</div>
+          <div className="hidden lg:flex items-center gap-2 rounded-full border border-[#DCE3EC] bg-white px-3 py-1.5 text-xs text-[#64748B]"><Wallet size={14} className="text-[var(--xpay-primary)]"/>Personal or shared — your choice</div>
         </div>
         {error && <div className="rounded-xl border border-[#B42318]/20 bg-[#FDECEA] p-3 text-sm text-[#B42318] flex justify-between gap-2"><span>{error}</span><button onClick={()=>setError(null)} className="text-xs underline">dismiss</button></div>}
         {/* AI-first wizard: entry → review (AI-filled) → manual */}
@@ -384,14 +383,14 @@ export default function PlanningPage(){
           }}/>
         )}
         {wizard.step==="review" && (
-          <section className="xpay-card p-6 border-[#0070E0]/20">
+          <section className="xpay-card p-6 border-[var(--xpay-primary)]/20">
             <div className="flex items-start justify-between gap-2">
               <h2 className="text-[16px] font-bold text-[#0C2340]">Review your AI draft — edit if needed</h2>
-              <button onClick={()=>setWizard({step:"entry"})} className="text-xs text-[#0070E0] underline">← Back to prompt</button>
+              <button onClick={()=>setWizard({step:"entry"})} className="text-xs text-[var(--xpay-primary)] underline">← Back to prompt</button>
             </div>
             {draftAssumptions && draftAssumptions.length>0 && (
               <div className="mt-3 flex flex-wrap gap-2">
-                {draftAssumptions.map((a,i)=><span key={i} className="inline-flex items-center gap-1 rounded-full bg-[#E8F1FC] border border-[#0070E0]/20 px-2.5 py-1 text-xs text-[#0C2340]">{a} ✎</span>)}
+                {draftAssumptions.map((a,i)=><span key={i} className="inline-flex items-center gap-1 rounded-full bg-blue-50 border border-[var(--xpay-primary)]/20 px-2.5 py-1 text-xs text-[#0C2340]">{a} ✎</span>)}
               </div>
             )}
             {draftWarnings && draftWarnings.length>0 && (
@@ -399,7 +398,7 @@ export default function PlanningPage(){
             )}
             <form onSubmit={createPlan} className="mt-4 grid gap-4 sm:grid-cols-2">
               <label className="text-sm font-medium text-[#0C2340]">{t.recipient} <span className="text-xs font-normal text-[#94A3B8]">({t.recipientOptional})</span>
-                <input value={recipientEmail} onChange={e=>setRecipientEmail(e.target.value)} placeholder="family@example.com" className="mt-1 w-full rounded-lg border border-[#DCE3EC] px-3 py-2.5 text-sm outline-none focus:border-[#0070E0] focus:ring-2 focus:ring-[#0070E0]/20" type="email"/>
+                <input value={recipientEmail} onChange={e=>setRecipientEmail(e.target.value)} placeholder="family@example.com" className="mt-1 w-full rounded-lg border border-[#DCE3EC] px-3 py-2.5 text-sm outline-none focus:border-[var(--xpay-primary)] focus:ring-2 focus:ring-[var(--xpay-primary)]/20" type="email"/>
                 <span className="mt-1 block text-xs text-[#94A3B8]">{t.recipientHint}</span>
               </label>
               <div className="grid grid-cols-2 gap-3">
@@ -438,7 +437,7 @@ export default function PlanningPage(){
                 </div>
               </div>
               <div className="sm:col-span-2 flex gap-2">
-                <button type="submit" disabled={loading||totalPct!==100} className="h-10 rounded-lg bg-[#0070E0] px-5 text-sm font-semibold text-white hover:bg-[#005FC2] disabled:opacity-40 flex items-center gap-2">{loading&&<Loader2 size={14} className="animate-spin"/>}Confirm & create plan</button>
+                <button type="submit" disabled={loading||totalPct!==100} className="h-10 rounded-lg bg-[var(--xpay-primary)] px-5 text-sm font-semibold text-white hover:bg-[var(--xpay-primary-hover)] disabled:opacity-40 flex items-center gap-2">{loading&&<Loader2 size={14} className="animate-spin"/>}Confirm & create plan</button>
                 <button type="button" onClick={()=>setWizard({step:"manual"})} className="h-10 rounded-lg border border-[#DCE3EC] bg-white px-5 text-sm font-semibold text-[#0C2340]">✎ Edit manually</button>
               </div>
             </form>
@@ -448,11 +447,11 @@ export default function PlanningPage(){
           <section className="xpay-card p-6">
             <div className="flex items-center justify-between">
               <h2 className="text-[16px] font-bold text-[#0C2340] flex items-center gap-2"><Plus size={16}/> {t.createPlan} (manual)</h2>
-              <button onClick={()=>setWizard({step:"entry"})} className="text-xs text-[#0070E0] underline">← Back to AI prompt</button>
+              <button onClick={()=>setWizard({step:"entry"})} className="text-xs text-[var(--xpay-primary)] underline">← Back to AI prompt</button>
             </div>
             <form onSubmit={createPlan} className="mt-4 grid gap-4 sm:grid-cols-2">
               <label className="text-sm font-medium text-[#0C2340]">{t.recipient} <span className="text-xs font-normal text-[#94A3B8]">({t.recipientOptional})</span>
-                <input value={recipientEmail} onChange={e=>setRecipientEmail(e.target.value)} placeholder="family@example.com" className="mt-1 w-full rounded-lg border border-[#DCE3EC] px-3 py-2.5 text-sm outline-none focus:border-[#0070E0] focus:ring-2 focus:ring-[#0070E0]/20" type="email"/>
+                <input value={recipientEmail} onChange={e=>setRecipientEmail(e.target.value)} placeholder="family@example.com" className="mt-1 w-full rounded-lg border border-[#DCE3EC] px-3 py-2.5 text-sm outline-none focus:border-[var(--xpay-primary)] focus:ring-2 focus:ring-[var(--xpay-primary)]/20" type="email"/>
                 <span className="mt-1 block text-xs text-[#94A3B8]">{t.recipientHint}</span>
               </label>
               <div className="grid grid-cols-2 gap-3">
@@ -483,7 +482,7 @@ export default function PlanningPage(){
                   </div>
                 </div>
               </div>
-              <div className="sm:col-span-2"><button type="submit" disabled={loading||totalPct!==100} className="h-10 rounded-lg bg-[#0070E0] px-5 text-sm font-semibold text-white hover:bg-[#005FC2] disabled:opacity-40 flex items-center gap-2">{loading&&<Loader2 size={14} className="animate-spin"/>}{t.invite}</button></div>
+              <div className="sm:col-span-2"><button type="submit" disabled={loading||totalPct!==100} className="h-10 rounded-lg bg-[var(--xpay-primary)] px-5 text-sm font-semibold text-white hover:bg-[var(--xpay-primary-hover)] disabled:opacity-40 flex items-center gap-2">{loading&&<Loader2 size={14} className="animate-spin"/>}{t.invite}</button></div>
             </form>
           </section>
         )}
@@ -491,7 +490,7 @@ export default function PlanningPage(){
           <>
             <div className="flex gap-2 overflow-x-auto pb-2">
               {plans.map((p:any)=>(
-                <button key={p.plan_id} onClick={()=>setSelected(p.plan_id)} className={`shrink-0 rounded-full border px-4 py-1.5 text-sm font-medium ${selected===p.plan_id?"bg-[#0070E0] text-white border-[#0070E0]":"bg-white border-[#DCE3EC] text-[#0C2340]"}`}>
+                <button key={p.plan_id} onClick={()=>setSelected(p.plan_id)} className={`shrink-0 rounded-full border px-4 py-1.5 text-sm font-medium ${selected===p.plan_id?"bg-[var(--xpay-primary)] text-white border-[var(--xpay-primary)]":"bg-white border-[#DCE3EC] text-[#0C2340]"}`}>
                   {p.plan_id.slice(0,8)} · {p.currency} {p.monthly_expected_amount} · {p.consent_status}{p.recipient_email? ` · ${p.recipient_email.slice(0,12)}`: p.recipient_id? "" : " · solo"}
                 </button>
               ))}
@@ -505,7 +504,7 @@ export default function PlanningPage(){
                     <p className="text-xs text-[#64748B] mt-1">You created a personal budget. Invite a family member to co-manage — this will reset consent to <span className="font-semibold">PENDING</span> until they accept. The copy below will then be accurate.</p>
                     <div className="mt-3 flex gap-2">
                       <input value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="wife@example.com" className="flex-1 rounded-lg border border-[#DCE3EC] px-3 py-2 text-sm" type="email"/>
-                      <button onClick={handleInvite} className="rounded-lg bg-[#0070E0] px-4 py-2 text-sm font-semibold text-white hover:bg-[#005FC2]">Invite & share</button>
+                      <button onClick={handleInvite} className="rounded-lg bg-[var(--xpay-primary)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--xpay-primary-hover)]">Invite & share</button>
                     </div>
                   </section>
                 )}
@@ -524,7 +523,7 @@ export default function PlanningPage(){
                         <div key={c.category_id} className="grid grid-cols-[1fr_140px_120px] items-center gap-3 rounded-lg border border-[#F4F7FB] bg-[#F4F7FB] px-3 py-2">
                           <span className="text-sm font-medium text-[#0C2340] truncate">{c.name}</span>
                           <div className="flex items-center gap-2">
-                            <input type="range" min={0} max={100} value={c.allocated_percentage} onChange={e=>handleDetailAllocChange(i, Number(e.target.value))} className="w-full accent-[#0070E0]"/>
+                            <input type="range" min={0} max={100} value={c.allocated_percentage} onChange={e=>handleDetailAllocChange(i, Number(e.target.value))} className="w-full accent-[var(--xpay-primary)]"/>
                             <input value={c.allocated_percentage} onChange={e=>handleDetailAllocChange(i, Number(e.target.value))} className="w-14 rounded border border-[#DCE3EC] px-2 py-1 text-xs xpay-mono text-right" />
                             <span className="text-xs text-[#64748B]">%</span>
                           </div>
@@ -558,7 +557,7 @@ export default function PlanningPage(){
                       <label className="text-xs font-medium text-[#0C2340]">{t.receipt}
                         <input type="file" accept="image/*,application/pdf" onChange={e=>setReceiptFile(e.target.files?.[0]||null)} className="mt-1 w-full text-xs"/>
                       </label>
-                      <div className="flex items-end"><button type="submit" className="h-10 rounded-lg bg-[#0070E0] px-5 text-sm font-semibold text-white flex items-center gap-2"><Upload size={14}/>{t.submitExpense}</button></div>
+                      <div className="flex items-end"><button type="submit" className="h-10 rounded-lg bg-[var(--xpay-primary)] px-5 text-sm font-semibold text-white flex items-center gap-2"><Upload size={14}/>{t.submitExpense}</button></div>
                     </form>
                     {expWarning && <div className="mt-3 rounded-lg border border-[#B45309]/20 bg-[#FDF1E3] p-3 text-xs text-[#B45309]">{t.overrun}: {expWarning.message} — over by {expWarning.overrun_by} {detail.currency}</div>}
                     {detail.expenses && detail.expenses.length>0 && (
@@ -575,7 +574,7 @@ export default function PlanningPage(){
                   <h3 className="text-sm font-bold text-[#0C2340] flex items-center gap-2"><Bell size={14}/> {t.notifications} {notifs.filter((n:any)=>!n.is_read).length>0 && <span className="rounded-full bg-[#B42318] text-white px-1.5 py-0.5 text-xs">{notifs.filter((n:any)=>!n.is_read).length}</span>}</h3>
                   <div className="mt-3 space-y-2">
                     {notifs.length===0? <p className="text-xs text-[#64748B]">No alerts — budget is on track.</p> : notifs.map((n:any)=>(
-                      <div key={n.notification_id} className={`rounded-lg border px-3 py-2 text-xs flex justify-between ${n.type==="LOW_BALANCE"?"border-[#B45309]/20 bg-[#FDF1E3] text-[#B45309]":"border-[#0070E0]/20 bg-[#E8F1FC] text-[#0C2340]"}`}>
+                      <div key={n.notification_id} className={`rounded-lg border px-3 py-2 text-xs flex justify-between ${n.type==="LOW_BALANCE"?"border-[#B45309]/20 bg-[#FDF1E3] text-[#B45309]":"border-[var(--xpay-primary)]/20 bg-blue-50 text-[#0C2340]"}`}>
                         <span>{n.message}</span><span className="text-[10px] opacity-60">{n.created_at.slice(0,16).replace("T"," ")}</span>
                       </div>
                     ))}
@@ -602,7 +601,7 @@ export default function PlanningPage(){
                       <div className="mt-4 divide-y divide-[#DCE3EC] border-t border-[#DCE3EC]">
                         {report.per_category.map((r:any)=><div key={r.category_id} className="flex justify-between py-2 text-xs"><span className="text-[#64748B]">{r.name}</span><span className="xpay-mono font-medium text-[#0C2340]">{r.spent_exact} / {r.planned_exact} {r.currency} • {r.utilization_pct.toFixed(1)}%</span></div>)}
                       </div>
-                      <div className="mt-3 rounded-lg bg-[#E8F1FC] p-3 text-xs text-[#0C2340]">{report.summary_en}</div>
+                      <div className="mt-3 rounded-lg bg-blue-50 p-3 text-xs text-[#0C2340]">{report.summary_en}</div>
                       <p className="text-xs text-[#64748B] mt-1" lang="bn">{report.summary_bn}</p>
                     </div>
                   </section>

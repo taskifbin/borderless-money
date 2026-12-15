@@ -48,7 +48,7 @@ class TestIncentiveMath(unittest.TestCase):
 class TestRoutingScorer(unittest.TestCase):
     def test_ranking_and_flags(self):
         routes = routing_scorer.score_routes(1000, "BKASH")
-        self.assertEqual(len(routes), 5)
+        self.assertEqual(len(routes), 7)
         evs = [r["reliability_adjusted_net"] for r in routes]
         self.assertEqual(evs, sorted(evs, reverse=True))
         self.assertTrue(routes[0]["is_best"])
@@ -59,7 +59,7 @@ class TestRoutingScorer(unittest.TestCase):
     def test_all_payouts_have_paths(self):
         for payout in ("BKASH", "NAGAD", "BANK"):
             routes = routing_scorer.score_routes(500, payout)
-            self.assertEqual(len(routes), 5, payout)
+            self.assertEqual(len(routes), 7, payout)
 
 
 class TestIntentParser(unittest.TestCase):
@@ -151,7 +151,7 @@ class TestOrchestratorEndToEnd(unittest.TestCase):
     def test_quote_full_state(self):
         state = orchestrator.run("quote", text=self.TEXT)
         self.assertIsNone(state["error"])
-        self.assertEqual(len(state["routes"]), 5)
+        self.assertEqual(len(state["routes"]), 7)
         self.assertEqual(state["decision"], "CLEAR")
         self.assertIsNone(state["execution"])
         self.assertIn("govt_incentive_added_bdt", state["routes"][0]["breakdown"])

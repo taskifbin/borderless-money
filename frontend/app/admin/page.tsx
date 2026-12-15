@@ -120,7 +120,7 @@ export default function AdminPage() {
   if (loading || fetching) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F4F7FB]">
-        <Loader2 className="animate-spin text-[#0070E0]" size={32} />
+        <Loader2 className="animate-spin text-[var(--xpay-primary)]" size={32} />
       </div>
     );
   }
@@ -141,7 +141,7 @@ export default function AdminPage() {
             <a href="/" className="pb-1 font-medium border-b-2 border-transparent text-[#64748B] hover:text-[#0C2340]">
               Send money
             </a>
-            <a href="/admin" className="pb-1 font-medium border-b-2 border-[#0070E0] text-[#0C2340]">
+            <a href="/admin" className="pb-1 font-medium border-b-2 border-[var(--xpay-primary)] text-[#0C2340]">
               Admin Panel
             </a>
             <a href="/roi" className="pb-1 font-medium border-b-2 border-transparent text-[#64748B] hover:text-[#0C2340]">
@@ -156,7 +156,7 @@ export default function AdminPage() {
 
       <main className="flex-1 xpay-container py-8">
         <div className="flex items-center gap-3 mb-2">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#E8F1FC] text-[#0070E0]">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-[var(--xpay-primary)]">
             <Shield size={20} />
           </div>
           <div>
@@ -174,7 +174,7 @@ export default function AdminPage() {
         {/* Users table */}
         <div className="mt-8 bg-white border border-[#DCE3EC] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(12,35,64,.06)]">
           <div className="px-6 py-4 border-b border-[#DCE3EC] flex items-center gap-2">
-            <Users size={18} className="text-[#0070E0]" />
+            <Users size={18} className="text-[var(--xpay-primary)]" />
             <h2 className="text-sm font-semibold text-[#0C2340]">Current users ({users.length})</h2>
           </div>
           <div className="overflow-x-auto">
@@ -196,7 +196,7 @@ export default function AdminPage() {
                           u.role === "admin"
                             ? "bg-[#FDECEA] text-[#B42318] border-[#B42318]/20"
                             : u.role === "user"
-                            ? "bg-[#E8F1FC] text-[#0070E0] border-[#0070E0]/20"
+                            ? "bg-blue-50 text-[var(--xpay-primary)] border-[var(--xpay-primary)]/20"
                             : "bg-[#F4F7FB] text-[#64748B] border-[#DCE3EC]"
                         }`}
                       >
@@ -235,7 +235,7 @@ export default function AdminPage() {
         {/* Invite form */}
         <div className="mt-8 bg-white border border-[#DCE3EC] rounded-xl p-6 shadow-[0_1px_2px_rgba(12,35,64,.06)]">
           <div className="flex items-center gap-2 mb-4">
-            <UserPlus size={18} className="text-[#0070E0]" />
+            <UserPlus size={18} className="text-[var(--xpay-primary)]" />
             <h2 className="text-sm font-semibold text-[#0C2340]">Invite new user</h2>
           </div>
           <form onSubmit={handleCreate} className="space-y-4">
@@ -251,7 +251,7 @@ export default function AdminPage() {
                   value={newEmail}
                   onChange={(e) => setNewEmail(e.target.value)}
                   placeholder="newuser@xpay.com"
-                  className="w-full rounded-lg border border-[#DCE3EC] bg-white px-3 py-2.5 text-sm text-[#0C2340] placeholder:text-[#94A3B8] focus:border-[#0070E0] focus:ring-2 focus:ring-[#0070E0]/20 outline-none"
+                  className="w-full rounded-lg border border-[#DCE3EC] bg-white px-3 py-2.5 text-sm text-[#0C2340] placeholder:text-[#94A3B8] focus:border-[var(--xpay-primary)] focus:ring-2 focus:ring-[var(--xpay-primary)]/20 outline-none"
                 />
               </div>
               <div>
@@ -266,7 +266,7 @@ export default function AdminPage() {
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="Min 6 chars"
-                  className="w-full rounded-lg border border-[#DCE3EC] bg-white px-3 py-2.5 text-sm text-[#0C2340] placeholder:text-[#94A3B8] focus:border-[#0070E0] focus:ring-2 focus:ring-[#0070E0]/20 outline-none"
+                  className="w-full rounded-lg border border-[#DCE3EC] bg-white px-3 py-2.5 text-sm text-[#0C2340] placeholder:text-[#94A3B8] focus:border-[var(--xpay-primary)] focus:ring-2 focus:ring-[var(--xpay-primary)]/20 outline-none"
                 />
               </div>
               <div>
@@ -277,7 +277,7 @@ export default function AdminPage() {
                   id="newRole"
                   value={newRole}
                   onChange={(e) => setNewRole(e.target.value as any)}
-                  className="w-full rounded-lg border border-[#DCE3EC] bg-white px-3 py-2.5 text-sm text-[#0C2340] focus:border-[#0070E0] focus:ring-2 focus:ring-[#0070E0]/20 outline-none"
+                  className="w-full rounded-lg border border-[#DCE3EC] bg-white px-3 py-2.5 text-sm text-[#0C2340] focus:border-[var(--xpay-primary)] focus:ring-2 focus:ring-[var(--xpay-primary)]/20 outline-none"
                 >
                   <option value="admin">admin</option>
                   <option value="user">user</option>
@@ -300,7 +300,7 @@ export default function AdminPage() {
             <button
               type="submit"
               disabled={creating}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#0070E0] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#005FC2] disabled:opacity-40"
+              className="inline-flex items-center gap-2 rounded-lg bg-[var(--xpay-primary)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--xpay-primary-hover)] disabled:opacity-40"
             >
               {creating ? <Loader2 size={16} className="animate-spin" /> : <UserPlus size={16} />}
               Invite user
