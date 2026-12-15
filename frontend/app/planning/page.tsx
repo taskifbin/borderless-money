@@ -355,7 +355,6 @@ export default function PlanningPage(){
   const canLogExpense = detail && (detail.role==="RECIPIENT" || isSolo);
   return (
     <div className="xpay-shell min-h-screen flex flex-col">
-      <TopBar lang={lang} onLang={switchLang}/>
       <main className="flex-1 xpay-container py-6 space-y-6">
         <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
           <div>

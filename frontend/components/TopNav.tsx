@@ -19,13 +19,22 @@ const LINKS: LinkItem[] = [
 function LangToggleBtn() {
   const { lang, setLang } = useLang();
   return (
-    <button
-      onClick={() => setLang(lang === "en" ? "bn" : "en")}
-      aria-label={lang === "en" ? "Switch to বাংলা" : "Switch to English"}
-      className="rounded-full border border-[var(--xpay-border)] px-3 py-1.5 text-sm font-medium hover:bg-[var(--xpay-bg-subtle)]"
-    >
-      {lang === "en" ? "EN | বাংলা" : "বাংলা | EN"}
-    </button>
+    <div role="group" aria-label="Language" className="inline-flex rounded-lg border border-[var(--xpay-border)] bg-white p-0.5">
+      <button
+        onClick={() => setLang("en")}
+        aria-pressed={lang === "en"}
+        className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${lang === "en" ? "bg-[var(--xpay-primary)] text-white" : "text-[var(--xpay-text-muted)] hover:text-[var(--xpay-ink)]"}`}
+      >
+        EN
+      </button>
+      <button
+        onClick={() => setLang("bn")}
+        aria-pressed={lang === "bn"}
+        className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${lang === "bn" ? "bg-[var(--xpay-primary)] text-white" : "text-[var(--xpay-text-muted)] hover:text-[var(--xpay-ink)]"}`}
+      >
+        বাংলা
+      </button>
+    </div>
   );
 }
 

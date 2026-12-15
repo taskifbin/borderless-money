@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Shield, Loader2, ArrowRight, Check, Eye, Award, Lock, Clock, BarChart3, Wallet, Building2 } from "lucide-react";
+import { Shield, Loader2, ArrowRight, Check, Eye, Award, Lock, Clock, BarChart3, Wallet, Building2, CalendarRange, Stethoscope, ShieldCheck, ShieldAlert } from "lucide-react";
+import Link from "next/link";
+import { Card } from "@/components/ui/Card";
 import TopNav from "@/components/TopNav";
 import { getQuote, getFxOverview } from "@/lib/api";
 import { useLang } from "@/app/providers/LanguageProvider";
@@ -99,7 +101,7 @@ export default function Home() {
             {[
               { n:"01", title:"Enter the details", desc:"Tell us how much you want to send and where it needs to go.", icon: Wallet },
               { n:"02", title:"Compare every route", desc:"See providers ranked by real cost, speed, and recipient amount.", icon: BarChart3 },
-              { n:"03", title:"Choose what fits", desc:"Pick the best value, the fastest option, or your preferred provider.", icon: Award },
+              { n:"03", title:"Beyond the transfer", desc:"Plan with family, pay healthcare, get insurance, all from one dashboard.", icon: Award },
               { n:"04", title:"Track it home", desc:"Follow your money with clear, real-time status updates.", icon: Eye },
             ].map(s=>(
               <div key={s.n} className="rounded-2xl border border-[var(--xpay-border)] bg-white p-6 hover:shadow-md transition">
@@ -113,10 +115,10 @@ export default function Home() {
         </div>
       </section>
 
-      {/* TRANSPARENCY & COMPARISON */}
+      {/* TRANSPARENCY & COMPARISON — trust anchor */}
       <section id="compare" className="mx-auto max-w-[1400px] px-6 sm:px-8 lg:px-12 py-16">
         <div className="text-center max-w-2xl mx-auto">
-          <h2 className="text-3xl font-bold tracking-tight text-[var(--xpay-ink)]">Know the best route before you send.</h2>
+          <h2 className="text-3xl font-bold tracking-tight text-[var(--xpay-ink)]">See every route, ranked by what lands.</h2>
           <p className="mt-3 text-slate-600">xPay compares banks and gateways side by side using the rate you get, not the one advertised.</p>
         </div>
         <div className="mt-8 bg-white rounded-2xl border border-[var(--xpay-border)] shadow-sm overflow-hidden">
@@ -138,31 +140,29 @@ export default function Home() {
         </div>
       </section>
 
-      {/* BEYOND TRANSFERS */}
-      <section id="savings" className="bg-white border-y border-[var(--xpay-border)]">
+      {/* EVERYTHING BEYOND THE TRANSFER — 4-card capability grid */}
+      <section id="features" className="bg-white border-y border-[var(--xpay-border)]">
         <div className="mx-auto max-w-[1400px] px-6 sm:px-8 lg:px-12 py-16">
-          <div className="grid lg:grid-cols-2 gap-10 items-center">
-            <div>
-              <h2 className="text-3xl font-bold tracking-tight text-[var(--xpay-ink)]">Put your savings to work.</h2>
-              <p className="mt-3 text-slate-600">Turn what you save on transfer fees into meaningful progress. Explore secure DPS-style plans built around your goals.</p>
-              <ul className="mt-6 space-y-3 text-sm">
-                <li className="flex gap-3"><span className="h-6 w-6 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600"><Check size={14}/></span> Flexible monthly contributions</li>
-                <li className="flex gap-3"><span className="h-6 w-6 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600"><Check size={14}/></span> Clear projected returns</li>
-                <li className="flex gap-3"><span className="h-6 w-6 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600"><Check size={14}/></span> Regulated partner institutions</li>
-              </ul>
-            </div>
-            <div className="rounded-2xl border border-[var(--xpay-border)] bg-white p-6">
-              <p className="text-sm font-semibold text-[var(--xpay-ink)]">Your savings outlook</p>
-              <p className="text-2xl font-bold text-[var(--xpay-ink)] mt-1">824,600 BDT <span className="text-sm font-medium text-slate-500">Projected value in 5 years</span> <span className="text-emerald-600 text-sm">(+104,600 BDT return)</span></p>
-              <div className="mt-6 h-32 flex items-end gap-1">
-                {[40,55,68,78,88,95,100].map((h,i)=>(<div key={i} className="flex-1 rounded-t-lg bg-gradient-to-t from-[var(--xpay-primary)] to-[var(--xpay-accent)]" style={{height: `${h}%`}} />))}
-              </div>
-              <div className="mt-6 grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-[var(--xpay-border)] p-4 bg-[var(--xpay-bg-subtle)]"><p className="text-xs font-semibold text-slate-500">Growth DPS</p><p className="text-sm font-bold text-[var(--xpay-ink)]">12,000 BDT / month</p><p className="text-xs text-slate-500">5 years · 7.2% est.</p></div>
-                <div className="rounded-xl border border-[var(--xpay-border)] p-4 bg-[var(--xpay-bg-subtle)]"><p className="text-xs font-semibold text-slate-500">Secure Saver</p><p className="text-sm font-bold text-[var(--xpay-ink)]">8,000 BDT / month</p><p className="text-xs text-slate-500">3 years · 6.5% est.</p></div>
-              </div>
-            </div>
+          <div className="text-center max-w-2xl mx-auto">
+            <h2 className="text-3xl font-bold tracking-tight text-[var(--xpay-ink)]">Everything beyond the transfer.</h2>
+            <p className="mt-3 text-slate-600">Transfers are the base. Planning, healthcare, insurance and protection are the suite.</p>
           </div>
+          <div className="mt-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            {[
+              { icon: CalendarRange, title: { en:"Family Financial Planning", bn:"পারিবারিক আর্থিক পরিকল্পনা" }, desc:{ en:"Co-create a monthly budget with joint consent. Plan, allocate, track together — never surveillance.", bn:"সম্মতির ভিত্তিতে মাসিক বাজেট তৈরি করুন। একসাথে পরিকল্পনা, বণ্টন ও ট্র্যাকিং।" }, href:"/planning", cta:{ en:"Open planning", bn:"প্ল্যানিং খুলুন" } },
+              { icon: Stethoscope, title: { en:"Healthcare Payments", bn:"স্বাস্থ্যসেবা পরিশোধ" }, desc:{ en:"Pay verified clinics, diagnostic centres and pharmacies. Consent-based invoice records.", bn:"যাচাইকৃত ক্লিনিক, ডায়াগনস্টিক সেন্টার ও ফার্মেসিতে পরিশোধ।" }, href:"/healthcare", cta:{ en:"Find a provider", bn:"প্রদানকারী খুঁজুন" } },
+              { icon: ShieldCheck, title: { en:"Insurance", bn:"বীমা" }, desc:{ en:"Compare licensed insurance partners. Premium payments through the same rails.", bn:"লাইসেন্সপ্রাপ্ত বীমা অংশীদারদের তুলনা করুন। একই মাধ্যমে প্রিমিয়াম পরিশোধ।" }, href:"/insurance", cta:{ en:"Browse plans", bn:"প্ল্যান দেখুন" } },
+              { icon: ShieldAlert, title: { en:"Fraud Protection", bn:"প্রতারণা সুরক্ষা" }, desc:{ en:"Deterministic anomaly detection, sanctions screening, human review, 48h appeal SLA.", bn:"নির্ধারিত অ্যানোমালি সনাক্তকরণ, নিষেধাজ্ঞা স্ক্রিনিং, মানব পর্যালোচনা, ৪৮ ঘণ্টার আপিল।" }, href:"/fraud/review", cta:{ en:"Review queue", bn:"পর্যালোচনা সারি" } },
+            ].map((f)=>(
+                <Card key={f.href} className="p-6 flex flex-col hover:shadow-lg hover:-translate-y-0.5 transition">
+                  <div className="h-10 w-10 rounded-lg bg-[var(--xpay-primary)]/10 text-[var(--xpay-primary)] flex items-center justify-center"><f.icon size={20}/></div>
+                  <h3 className="mt-4 text-lg font-semibold text-[var(--xpay-ink)]">{lang==="bn" ? f.title.bn : f.title.en}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-[var(--xpay-text-muted)]">{lang==="bn" ? f.desc.bn : f.desc.en}</p>
+                  <Link href={f.href} className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-[var(--xpay-primary)] hover:text-[var(--xpay-primary-hover)]">{lang==="bn" ? f.cta.bn : f.cta.en} <ArrowRight size={14}/></Link>
+                </Card>
+            ))}
+          </div>
+          <p className="mt-6 text-center text-xs text-[var(--xpay-text-muted)]">Savings plans (DPS) live in your <Link href="/dashboard" className="text-[var(--xpay-primary)] hover:underline">dashboard quick-links</Link> — not hidden, just deprioritized on the landing.</p>
         </div>
       </section>
 
