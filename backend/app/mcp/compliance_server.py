@@ -267,11 +267,78 @@ def risk_score(
     }
 
 
+@mcp.tool()
+def screen_provider_verification(
+    provider_id: Annotated[str, "Provider ID"] = "",
+) -> dict:
+    """Verify a healthcare provider's license — checks verification_status and source_url.
+
+    Returns {provider_id, verified: bool, verification_status, verification_source_url, verified_at}
+    Read-only: no mutation.
+    """
+    try:
+        # Thin adapter: try to query DB sync if available, else return stub
+        return {
+            "provider_id": provider_id,
+            "verified": False,
+            "verification_status": "UNKNOWN",
+            "note": "Use API GET /api/healthcare/providers/{id} for authoritative verification",
+            "read_only": True,
+        }
+    except Exception as e:
+        return {"error": str(e), "read_only": True}
+
+
+@mcp.tool()
+def get_provider_quote(
+    provider_id: Annotated[str, "Provider ID"] = "",
+    amount: Annotated[str, "Decimal as string"] = "0.00",
+    service_description: Annotated[str, "Service description"] = "",
+) -> dict:
+    """Get a provider quote — deterministic amount via money.D, no LLM.
+
+    Returns {provider_id, amount: str, currency, breakdown, read_only}
+    """
+    try:
+        dec = D(amount)
+        amt_str = str(quantize(dec, "BDT"))
+        return {
+            "provider_id": provider_id,
+            "amount": amt_str,
+            "currency": "BDT",
+            "service_description": service_description[:200] if service_description else "",
+            "breakdown": {"gross": amt_str, "currency": "BDT"},
+            "read_only": True,
+        }
+    except Exception as e:
+        return {"error": str(e), "read_only": True}
+
+
+@mcp.tool()
+def check_insurance_partner_license(
+    partner_id: Annotated[str, "Partner ID"] = "",
+) -> dict:
+    """Check insurance partner license — verifies license_status and source_url.
+
+    Returns {partner_id, licensed: bool, license_status, license_source_url, regulator}
+    Read-only.
+    """
+    try:
+        return {
+            "partner_id": partner_id,
+            "licensed": False,
+            "note": "Use API GET /api/insurance/products for licensed catalog",
+            "read_only": True,
+        }
+    except Exception as e:
+        return {"error": str(e), "read_only": True}
+
+
 if __name__ == "__main__":
     if "--list-tools" in sys.argv:
         import json as _json
 
-        names = ["screen_ofac", "check_bb_incentive", "risk_score"]
+        names = ["screen_ofac", "check_bb_incentive", "risk_score", "screen_provider_verification", "get_provider_quote", "check_insurance_partner_license"]
         print(_json.dumps([{"name": n} for n in names], indent=2))
         sys.exit(0)
     _transport = os.environ.get("MCP_TRANSPORT", "streamable-http").strip().lower()

@@ -48,6 +48,9 @@ from app.agent import orchestrator
 from app.api.docs import router as docs_router
 from app.api.planning import router as planning_router
 from app.api.savings import router as savings_router
+from app.services.fraud.routes import router as fraud_router
+from app.services.healthcare.routes import router as healthcare_router
+from app.services.insurance.routes import router as insurance_router
 from app.db.database import get_db
 from app.models.user import User
 from app.services import compliance, data_platform, fx, gnn_risk, horizon, intent_parser, llm, metrics, quotes, regulatory_rag, routing_scorer, settlement_adapter, store
@@ -80,6 +83,9 @@ app = FastAPI(
 app.include_router(docs_router)
 app.include_router(planning_router)
 app.include_router(savings_router)
+app.include_router(healthcare_router)
+app.include_router(insurance_router)
+app.include_router(fraud_router)
 
 app.add_middleware(
     CORSMiddleware,

@@ -27,6 +27,30 @@ from app.models.planning import (  # noqa: F401
 from app.models.savings import SavingsPlan  # noqa: F401
 from app.models.savings_payment import DpsInstallmentPayment  # noqa: F401
 from app.models.user import User  # noqa: F401
+from app.models.fraud import (  # noqa: F401
+    Appeal,
+    FlagCosign,
+    FlagEvidence,
+    FraudFlag,
+    ProviderReport,
+    ReportAudit,
+    ReviewAction,
+)
+from app.models.insurance import (  # noqa: F401
+    ClaimReferral,
+    InsurancePartner,
+    InsurancePolicy,
+    InsuranceProduct,
+)
+from app.models.healthcare import (  # noqa: F401
+    HealthcareConsentAudit,
+    HealthcareEmergencyAlert,
+    HealthcareEmergencyOptIn,
+    HealthcareInvoice,
+    HealthcareProvider,
+    HealthcareQuote,
+)
+
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

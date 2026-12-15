@@ -147,9 +147,13 @@ class AgentState(TypedDict, total=False):
     transaction: dict | None
     explanation_log: list
     error: str | None
-    # Planning workflow — optional, deterministic
+    # Planning / Healthcare / Insurance workflows — optional, deterministic
     planning_intent: bool | None
     planning_result: dict | None
+    healthcare_intent: bool | None
+    healthcare_result: dict | None
+    insurance_intent: bool | None
+    insurance_result: dict | None
 
 
 # ---------------------------------------------------------------- node funcs
@@ -657,7 +661,25 @@ def record_hold_node(state: AgentState) -> dict:
 
 def explain_decision_node(state: AgentState) -> dict:
     log = list(state.get("explanation_log", []))
-    # Planning override — plain-language summary from planning_node (deterministic)
+    # Healthcare / Insurance / Planning overrides — deterministic summaries
+    if state.get("healthcare_result"):
+        hr = state["healthcare_result"]
+        log.append("Healthcare explanation generated deterministically — verified providers only, no diagnosis.")
+        return {
+            "explanation_log": log,
+            "explanation_en": hr.get("summary_en", ""),
+            "explanation_bn": hr.get("summary_bn", ""),
+            "explanation_meta": {"grounded": True, "llm_paraphrased": False, "healthcare": True},
+        }
+    if state.get("insurance_result"):
+        ir = state["insurance_result"]
+        log.append("Insurance explanation generated deterministically — licensed catalog only, disclaimer included.")
+        return {
+            "explanation_log": log,
+            "explanation_en": ir.get("summary_en", ""),
+            "explanation_bn": ir.get("summary_bn", ""),
+            "explanation_meta": {"grounded": True, "llm_paraphrased": False, "insurance": True},
+        }
     if state.get("planning_result"):
         pr = state["planning_result"]
         log.append("Planning explanation generated deterministically — allocations are exact Decimal.")
@@ -708,6 +730,54 @@ def _is_planning_intent(text: str | None) -> bool:
     return any(k in t for k in keywords)
 
 
+def _is_healthcare_intent(text: str | None) -> bool:
+    if not text:
+        return False
+    t = text.lower()
+    keywords = ["healthcare", "clinic", "hospital", "doctor", "pharmacy", "diagnostic", "medical provider", "health quote", "treatment quote"]
+    return any(k in t for k in keywords)
+
+
+def _is_insurance_intent(text: str | None) -> bool:
+    if not text:
+        return False
+    t = text.lower()
+    keywords = ["insurance", "insure", "policy", "premium", "coverage", "life insurance", "travel insurance"]
+    return any(k in t for k in keywords)
+
+
+def healthcare_quote_node(state: AgentState) -> dict:
+    """Deterministic healthcare quote intent — no diagnosis, no LLM decision."""
+    log = list(state.get("explanation_log", []))
+    text = state.get("text") or ""
+    log.append(f"Healthcare intent detected from text: '{text[:80]}' — deterministic provider search only.")
+    return {
+        "healthcare_intent": True,
+        "healthcare_result": {
+            "summary_en": "Healthcare payment: verified providers only, 24h quote TTL, recipient-controlled consent.",
+            "summary_bn": "স্বাস্থ্য পেমেন্ট: যাচাইকৃত প্রদানকারী, ২৪ ঘন্টা কোট, প্রাপকের সম্মতি নিয়ন্ত্রণ।",
+            "read_only": True,
+        },
+        "explanation_log": log,
+    }
+
+
+def insurance_browse_node(state: AgentState) -> dict:
+    """Deterministic insurance browse — catalog only, no coverage guarantee."""
+    log = list(state.get("explanation_log", []))
+    text = state.get("text") or ""
+    log.append(f"Insurance browse intent detected from text: '{text[:80]}' — licensed catalog only.")
+    return {
+        "insurance_intent": True,
+        "insurance_result": {
+            "summary_en": "Insurance referral: licensed partners only, disclaimer included, policy ACTIVE only after partner confirmation.",
+            "summary_bn": "বীমা রেফারেল: লাইসেন্সপ্রাপ্ত পার্টনার, পলিসি সক্রিয় শুধু পার্টনার নিশ্চিতকরণে।",
+            "read_only": True,
+        },
+        "explanation_log": log,
+    }
+
+
 def planning_node(state: AgentState) -> dict:
     """Deterministic planning summarizer — uses plan_manager/report_generator shapes, no LLM math."""
     log = list(state.get("explanation_log", []))
@@ -748,6 +818,10 @@ def planning_node(state: AgentState) -> dict:
 
 
 def _route_after_parse(state: AgentState) -> str:
+    if _is_healthcare_intent(state.get("text")) and state.get("mode") == "quote":
+        return "healthcare"
+    if _is_insurance_intent(state.get("text")) and state.get("mode") == "quote":
+        return "insurance"
     if _is_planning_intent(state.get("text")) and state.get("mode") == "quote":
         return "planning"
     return "score_routes"
@@ -764,7 +838,15 @@ def _should_execute(state: AgentState) -> str:
 # ---------------------------------------------------------------- runners
 def _run_sequential(state: AgentState) -> AgentState:
     state = {**state, **parse_intent_node(state)}
-    # Planning is an optional branch — deterministic, no money moves
+    # Healthcare / Insurance / Planning are optional branches — deterministic, no money moves
+    if _is_healthcare_intent(state.get("text")) and state.get("mode") == "quote":
+        state = {**state, **healthcare_quote_node(state)}
+        state = {**state, **explain_decision_node(state)}
+        return state
+    if _is_insurance_intent(state.get("text")) and state.get("mode") == "quote":
+        state = {**state, **insurance_browse_node(state)}
+        state = {**state, **explain_decision_node(state)}
+        return state
     if _is_planning_intent(state.get("text")) and state.get("mode") == "quote":
         state = {**state, **planning_node(state)}
         state = {**state, **explain_decision_node(state)}
@@ -784,6 +866,8 @@ def _build_graph():
     workflow = StateGraph(AgentState)
     workflow.add_node("parse_intent", parse_intent_node)
     workflow.add_node("planning", planning_node)
+    workflow.add_node("healthcare", healthcare_quote_node)
+    workflow.add_node("insurance", insurance_browse_node)
     workflow.add_node("score_routes", score_routes_node)
     workflow.add_node("check_compliance", check_compliance_node)
     workflow.add_node("execute", execute_node)
@@ -792,9 +876,11 @@ def _build_graph():
     workflow.set_entry_point("parse_intent")
     workflow.add_conditional_edges(
         "parse_intent", _route_after_parse,
-        {"planning": "planning", "score_routes": "score_routes"},
+        {"planning": "planning", "healthcare": "healthcare", "insurance": "insurance", "score_routes": "score_routes"},
     )
     workflow.add_edge("planning", "explain_decision")
+    workflow.add_edge("healthcare", "explain_decision")
+    workflow.add_edge("insurance", "explain_decision")
     workflow.add_edge("score_routes", "check_compliance")
     workflow.add_conditional_edges(
         "check_compliance", _should_execute,
