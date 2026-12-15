@@ -136,8 +136,20 @@ async def execute_transfer(payload: ExecuteIn, current_user: User = Depends(get_
             tier_unlocked_now = tier_after_id and tier_after_id != tier_before_id
             if tier_unlocked_now and tier_after:
                 benefits = tier_after.get("benefits", {})
-                voucher_code = "XPV-" + uuid.uuid4().hex[:8].upper()
-                policy_number = "XPY-BEN-" + uuid.uuid4().hex[:8].upper()
+                # Use DB issuer as source of truth for codes, fallback to generated
+                voucher_code = None
+                policy_number = None
+                try:
+                    from app.services.protection.benefit_issuer import issue_for_tier as _issue
+                    issued = await _issue(db, current_user.id, tier_after)
+                    if issued and issued.get("voucher"):
+                        voucher_code = issued["voucher"].code
+                        policy_number = issued["policy"].policy_number
+                except: pass
+                if not voucher_code:
+                    voucher_code = "XPV-" + uuid.uuid4().hex[:8].upper()
+                if not policy_number:
+                    policy_number = "XPY-BEN-" + uuid.uuid4().hex[:8].upper()
                 benefit_unlocked = {
                     "health_voucher_bdt": benefits.get("health_voucher_bdt", "0.00"),
                     "voucher_code": voucher_code,
@@ -145,11 +157,6 @@ async def execute_transfer(payload: ExecuteIn, current_user: User = Depends(get_
                     "coverage_summary_en": benefits.get("insurance_coverage_summary_en",""),
                     "coverage_summary_bn": benefits.get("insurance_coverage_summary_bn",""),
                 }
-                # Persist to DB as well (benefit issuer)
-                try:
-                    from app.services.protection.benefit_issuer import issue_for_tier as _issue
-                    await _issue(db, current_user.id, tier_after)
-                except: pass
                 if not hasattr(store, "_protection_benefits"):
                     store._protection_benefits = {}  # type: ignore
                 store._protection_benefits.setdefault(current_user.id, []).append({"tier_id": tier_after_id, "voucher_code": voucher_code, "policy_number": policy_number, "benefits": benefits})  # type: ignore
