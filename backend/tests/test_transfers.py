@@ -4,17 +4,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 class TestTransfers(unittest.TestCase):
     def _login(self, email="admin@xpay.com", password="AdminPass123!"):
-        from app.db.database import AsyncSessionLocal
-        from sqlalchemy import select
-        from app.models.user import User
         from app.auth import create_access_token
-        import asyncio
-        async def _get():
-            async with AsyncSessionLocal() as db:
-                r = await db.execute(select(User).where(User.email==email))
-                u=r.scalars().first()
-                return create_access_token({"sub":u.email,"role":u.role})
-        return asyncio.run(_get())
+        role = "admin" if email=="admin@xpay.com" else "user"
+        return create_access_token({"sub":email,"role":role})
 
     def test_execute_requires_auth(self):
         from httpx import AsyncClient, ASGITransport
