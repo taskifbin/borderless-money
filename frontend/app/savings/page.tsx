@@ -103,7 +103,7 @@ function SavingsTopBar({
             </a>
             <a
               href="/savings"
-              className="pb-1 font-medium border-b-2 border-[#0070E0] text-[#0C2340]"
+              className="pb-1 font-medium border-b-2 border-[var(--xpay-primary)] text-[#0C2340]"
             >
               {t.navSavings}
             </a>
@@ -134,7 +134,7 @@ function SavingsTopBar({
           ) : (
             <a
               href="/login"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg bg-[#0070E0] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#005FC2]"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg bg-[var(--xpay-primary)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--xpay-primary-hover)]"
             >
               Login
             </a>
@@ -377,7 +377,7 @@ export default function SavingsPage() {
   if (authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F4F7FB]">
-        <Loader2 className="animate-spin text-[#0070E0]" size={32} />
+        <Loader2 className="animate-spin text-[var(--xpay-primary)]" size={32} />
       </div>
     );
   }
@@ -391,7 +391,7 @@ export default function SavingsPage() {
       <SavingsTopBar lang={lang} onLang={switchLang} />
       <main className="flex-1 xpay-container py-8 space-y-6">
         <div>
-          <span className="inline-flex items-center gap-2 rounded-full border border-[#DCE3EC] bg-white px-3 py-1 text-xs font-medium text-[#0070E0]">
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#DCE3EC] bg-white px-3 py-1 text-xs font-medium text-[var(--xpay-primary)]">
             <PiggyBank size={14} /> {t.savings.eyebrow}
           </span>
           <h1 className="mt-3 text-[28px] font-bold tracking-tight text-[#0C2340]">
@@ -415,7 +415,7 @@ export default function SavingsPage() {
                 step={50}
                 value={monthlyRemit}
                 onChange={(e) => setMonthlyRemit(Number(e.target.value) || 0)}
-                className="w-full rounded-lg border border-[#DCE3EC] bg-white px-3 py-2 text-sm text-[#0C2340] xpay-mono focus:border-[#0070E0] focus:ring-2 focus:ring-[#0070E0]/20 outline-none"
+                className="w-full rounded-lg border border-[#DCE3EC] bg-white px-3 py-2 text-sm text-[#0C2340] xpay-mono focus:border-[var(--xpay-primary)] focus:ring-2 focus:ring-[var(--xpay-primary)]/20 outline-none"
               />
             </div>
 
@@ -434,7 +434,7 @@ export default function SavingsPage() {
                     }}
                     className={`rounded-lg border py-2 text-xs font-semibold transition ${
                       !customDps && savingsRatio === r
-                        ? "border-[#0070E0] bg-[#E8F1FC] text-[#0C2340]"
+                        ? "border-[var(--xpay-primary)] bg-blue-50 text-[#0C2340]"
                         : "border-[#DCE3EC] bg-white text-[#64748B] hover:border-[#C7D2DF]"
                     }`}
                   >
@@ -455,7 +455,7 @@ export default function SavingsPage() {
                 placeholder="e.g. 5000"
                 value={customDps}
                 onChange={(e) => setCustomDps(e.target.value)}
-                className="w-full rounded-lg border border-[#DCE3EC] bg-white px-3 py-2 text-sm text-[#0C2340] xpay-mono focus:border-[#0070E0] focus:ring-2 focus:ring-[#0070E0]/20 outline-none"
+                className="w-full rounded-lg border border-[#DCE3EC] bg-white px-3 py-2 text-sm text-[#0C2340] xpay-mono focus:border-[var(--xpay-primary)] focus:ring-2 focus:ring-[var(--xpay-primary)]/20 outline-none"
               />
             </div>
 
@@ -471,7 +471,7 @@ export default function SavingsPage() {
                     onClick={() => setTenureMonths(m)}
                     className={`rounded-lg border py-2 text-xs font-semibold transition ${
                       tenureMonths === m
-                        ? "border-[#0070E0] bg-[#E8F1FC] text-[#0C2340]"
+                        ? "border-[var(--xpay-primary)] bg-blue-50 text-[#0C2340]"
                         : "border-[#DCE3EC] bg-white text-[#64748B] hover:border-[#C7D2DF]"
                     }`}
                   >
@@ -502,7 +502,7 @@ export default function SavingsPage() {
                 type="button"
                 onClick={handleSavePlan}
                 disabled={saving || role === "guest" || !rec}
-                className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#0070E0]/40 bg-[#E8F1FC] text-sm font-semibold text-[#0070E0] hover:bg-[#DCEAFE] disabled:opacity-40"
+                className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-[var(--xpay-primary)]/40 bg-blue-50 text-sm font-semibold text-[var(--xpay-primary)] hover:bg-[#DCEAFE] disabled:opacity-40"
               >
                 {saving ? (
                   <>
@@ -627,7 +627,7 @@ export default function SavingsPage() {
                     <p className="text-xs font-semibold text-[#64748B]">
                       {t.savings.incentiveBoostLabel}
                     </p>
-                    <p className="mt-1 text-2xl font-bold text-[#0070E0] xpay-mono">
+                    <p className="mt-1 text-2xl font-bold text-[var(--xpay-primary)] xpay-mono">
                       {fmtBDT(rec.incentive_boost_over_tenure_bdt)}
                     </p>
                     <p className="mt-1 text-xs text-[#64748B]">
@@ -650,7 +650,7 @@ export default function SavingsPage() {
                           onClick={() => setSelectedTierId(opt.id)}
                           className={`w-full rounded-xl border p-4 text-left transition ${
                             isSelected
-                              ? "border-[#0070E0] bg-[#E8F1FC]"
+                              ? "border-[var(--xpay-primary)] bg-blue-50"
                               : "border-[#DCE3EC] bg-white hover:border-[#C7D2DF]"
                           }`}
                         >
@@ -661,7 +661,7 @@ export default function SavingsPage() {
                                   {opt.name}
                                 </span>
                                 {opt.recommended && (
-                                  <span className="rounded-full bg-[#E8F1FC] border border-[#0070E0]/30 px-2 py-0.5 text-[11px] font-semibold text-[#0070E0]">
+                                  <span className="rounded-full bg-blue-50 border border-[var(--xpay-primary)]/30 px-2 py-0.5 text-[11px] font-semibold text-[var(--xpay-primary)]">
                                     {t.recommended}
                                   </span>
                                 )}
@@ -724,7 +724,7 @@ export default function SavingsPage() {
                           minLength={2}
                           value={holderName}
                           onChange={(e) => setHolderName(e.target.value)}
-                          className="w-full rounded-lg border border-[#DCE3EC] bg-white px-3 py-2 text-sm text-[#0C2340] focus:border-[#0070E0] focus:ring-2 focus:ring-[#0070E0]/20 outline-none"
+                          className="w-full rounded-lg border border-[#DCE3EC] bg-white px-3 py-2 text-sm text-[#0C2340] focus:border-[var(--xpay-primary)] focus:ring-2 focus:ring-[var(--xpay-primary)]/20 outline-none"
                         />
                       </div>
                       <div>
@@ -736,7 +736,7 @@ export default function SavingsPage() {
                           minLength={4}
                           value={payoutAccount}
                           onChange={(e) => setPayoutAccount(e.target.value)}
-                          className="w-full rounded-lg border border-[#DCE3EC] bg-white px-3 py-2 text-sm text-[#0C2340] focus:border-[#0070E0] focus:ring-2 focus:ring-[#0070E0]/20 outline-none"
+                          className="w-full rounded-lg border border-[#DCE3EC] bg-white px-3 py-2 text-sm text-[#0C2340] focus:border-[var(--xpay-primary)] focus:ring-2 focus:ring-[var(--xpay-primary)]/20 outline-none"
                         />
                       </div>
                       <div>
@@ -748,7 +748,7 @@ export default function SavingsPage() {
                           minLength={2}
                           value={nomineeName}
                           onChange={(e) => setNomineeName(e.target.value)}
-                          className="w-full rounded-lg border border-[#DCE3EC] bg-white px-3 py-2 text-sm text-[#0C2340] focus:border-[#0070E0] focus:ring-2 focus:ring-[#0070E0]/20 outline-none"
+                          className="w-full rounded-lg border border-[#DCE3EC] bg-white px-3 py-2 text-sm text-[#0C2340] focus:border-[var(--xpay-primary)] focus:ring-2 focus:ring-[var(--xpay-primary)]/20 outline-none"
                         />
                       </div>
                       <div>
@@ -758,7 +758,7 @@ export default function SavingsPage() {
                         <input
                           value={nomineeRelation}
                           onChange={(e) => setNomineeRelation(e.target.value)}
-                          className="w-full rounded-lg border border-[#DCE3EC] bg-white px-3 py-2 text-sm text-[#0C2340] focus:border-[#0070E0] focus:ring-2 focus:ring-[#0070E0]/20 outline-none"
+                          className="w-full rounded-lg border border-[#DCE3EC] bg-white px-3 py-2 text-sm text-[#0C2340] focus:border-[var(--xpay-primary)] focus:ring-2 focus:ring-[var(--xpay-primary)]/20 outline-none"
                         />
                       </div>
                     </div>
@@ -769,7 +769,7 @@ export default function SavingsPage() {
                           type="checkbox"
                           checked={autoFund}
                           onChange={(e) => setAutoFund(e.target.checked)}
-                          className="accent-[#0070E0]"
+                          className="accent-[var(--xpay-primary)]"
                         />
                         <span>{t.savings.autoFundLabel}</span>
                       </label>
@@ -796,7 +796,7 @@ export default function SavingsPage() {
                           role === "guest" ||
                           !selectedOption?.eligible
                         }
-                        className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#0070E0] px-6 text-sm font-semibold text-white hover:bg-[#005FC2] disabled:opacity-40"
+                        className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[var(--xpay-primary)] px-6 text-sm font-semibold text-white hover:bg-[var(--xpay-primary-hover)] disabled:opacity-40"
                       >
                         {opening ? (
                           <>
@@ -861,7 +861,7 @@ export default function SavingsPage() {
                               {t.savings.monthsUnit}
                             </p>
                             {p.account_ref && (
-                              <span className="text-xs font-mono text-[#0070E0]">
+                              <span className="text-xs font-mono text-[var(--xpay-primary)]">
                                 {p.account_ref}
                               </span>
                             )}
@@ -894,7 +894,7 @@ export default function SavingsPage() {
                                   type="button"
                                   onClick={() => handlePayInstallment(p)}
                                   disabled={payingPlanId !== null}
-                                  className="inline-flex items-center gap-1 rounded-lg bg-[#0070E0] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#005FC2] disabled:opacity-40"
+                                  className="inline-flex items-center gap-1 rounded-lg bg-[var(--xpay-primary)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--xpay-primary-hover)] disabled:opacity-40"
                                 >
                                   {payingPlanId === p.id ? (
                                     <Loader2 size={13} className="animate-spin" />
@@ -911,7 +911,7 @@ export default function SavingsPage() {
                                 type="button"
                                 onClick={() => handleOpenExistingPlan(p.id)}
                                 disabled={opening}
-                                className="inline-flex items-center gap-1 rounded-lg bg-[#0070E0] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#005FC2] disabled:opacity-40"
+                                className="inline-flex items-center gap-1 rounded-lg bg-[var(--xpay-primary)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--xpay-primary-hover)] disabled:opacity-40"
                               >
                                 <BadgeCheck size={13} />{" "}
                                 {t.savings.openSavedPlanBtn}

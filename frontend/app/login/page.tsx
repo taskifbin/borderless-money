@@ -37,7 +37,7 @@ export default function LoginPage() {
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F4F7FB]">
-        <Loader2 className="animate-spin text-[#0070E0]" size={32} />
+        <Loader2 className="animate-spin text-[var(--xpay-primary)]" size={32} />
       </div>
     );
   }
@@ -75,7 +75,7 @@ export default function LoginPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@xpay.com"
-                  className="w-full rounded-lg border border-[#DCE3EC] bg-white px-4 py-3 text-sm text-[#0C2340] placeholder:text-[#94A3B8] focus:border-[#0070E0] focus:ring-2 focus:ring-[#0070E0]/20 outline-none"
+                  className="w-full rounded-lg border border-[#DCE3EC] bg-white px-4 py-3 text-sm text-[#0C2340] placeholder:text-[#94A3B8] focus:border-[var(--xpay-primary)] focus:ring-2 focus:ring-[var(--xpay-primary)]/20 outline-none"
                 />
               </div>
 
@@ -91,7 +91,7 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full rounded-lg border border-[#DCE3EC] bg-white px-4 py-3 text-sm text-[#0C2340] placeholder:text-[#94A3B8] focus:border-[#0070E0] focus:ring-2 focus:ring-[#0070E0]/20 outline-none"
+                  className="w-full rounded-lg border border-[#DCE3EC] bg-white px-4 py-3 text-sm text-[#0C2340] placeholder:text-[#94A3B8] focus:border-[var(--xpay-primary)] focus:ring-2 focus:ring-[var(--xpay-primary)]/20 outline-none"
                 />
               </div>
 
@@ -104,7 +104,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={busy}
-                className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#0070E0] text-sm font-semibold text-white hover:bg-[#005FC2] active:bg-[#00429A] disabled:opacity-40 transition"
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[var(--xpay-primary)] text-sm font-semibold text-white hover:bg-[var(--xpay-primary-hover)] active:bg-[#00429A] disabled:opacity-40 transition"
               >
                 {busy ? (
                   <>

@@ -86,7 +86,7 @@ export function AiPlanPrompt({ onDraft }: { onDraft: (d: PlanDraft | null) => vo
       </p>
       <div className="relative mt-3">
         <textarea
-          className="w-full rounded-lg border border-[#DCE3EC] p-3 pr-12 text-sm focus:border-[#0070E0] focus:ring-2 focus:ring-[#0070E0]/20 outline-none"
+          className="w-full rounded-lg border border-[#DCE3EC] p-3 pr-12 text-sm focus:border-[var(--xpay-primary)] focus:ring-2 focus:ring-[var(--xpay-primary)]/20 outline-none"
           rows={4}
           placeholder={'Example: "I send 50,000 taka. My son is in class 8, my mother has diabetes." / "আমি ৫০,০০০ টাকা পাঠাই, ছেলে অষ্টম শ্রেণিতে, মায়ের ডায়াবেটিস"'}
           value={prompt}
@@ -101,7 +101,7 @@ export function AiPlanPrompt({ onDraft }: { onDraft: (d: PlanDraft | null) => vo
         <button
           onClick={() => submit(prompt)}
           disabled={!prompt.trim() || loading}
-          className="rounded-lg bg-[#0070E0] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 hover:bg-[#005FC2] flex items-center gap-2"
+          className="rounded-lg bg-[var(--xpay-primary)] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 hover:bg-[var(--xpay-primary-hover)] flex items-center gap-2"
         >
           {loading && <span className="h-3 w-3 rounded-full border-2 border-white border-t-transparent animate-spin" />}
           {loading ? "Planning…" : "Create a draft plan"}
@@ -121,7 +121,7 @@ export function AiPlanPrompt({ onDraft }: { onDraft: (d: PlanDraft | null) => vo
               <span>{isBn ? q.text_bn : q.text_en}</span>
               <button
                 onClick={() => submit(`${prompt}\n${q.id}: ${q.default_hint_en}`)}
-                className="text-xs text-[#0070E0] underline"
+                className="text-xs text-[var(--xpay-primary)] underline"
               >
                 {isBn ? q.default_hint_bn : q.default_hint_en}
               </button>

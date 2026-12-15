@@ -1,0 +1,72 @@
+"use client";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
+import { useLang } from "@/app/providers/LanguageProvider";
+import TopNav from "@/components/TopNav";
+import { Card } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
+import { Shield, Wallet, HeartPulse, PiggyBank, AlertTriangle } from "lucide-react";
+
+export default function DashboardPage() {
+  const { isAuthenticated, email, loading } = useAuth();
+  const { lang } = useLang();
+  const router = useRouter();
+  const isBn = lang==="bn";
+  const [stats, setStats] = useState({ sent: "--", plans: 0, flags: 0 });
+
+  useEffect(()=>{
+    if (!loading && !isAuthenticated) router.push("/auth/signin?next=/dashboard");
+  },[loading,isAuthenticated,router]);
+
+  useEffect(()=>{
+    // fetch stats if available
+    const base = process.env.NEXT_PUBLIC_API_BASE_URL || process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
+    const token = typeof window!=="undefined" ? localStorage.getItem("xpay_token") : null;
+    const headers: any = token ? { Authorization:`Bearer ${token}` } : {};
+    fetch(`${base}/api/planning/plans`, { headers }).then(r=>r.ok?r.json():[]).then(d=> setStats(s=>({...s, plans: Array.isArray(d)?d.length:0}))).catch(()=>{});
+  },[]);
+
+  if (loading) return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
+  if (!isAuthenticated) return null;
+
+  const greeting = isBn ? `স্বাগতম, ${email}` : `Welcome back, ${email}`;
+  return (
+    <div className="min-h-screen bg-[var(--xpay-bg-subtle)]">
+      <TopNav />
+      <main className="mx-auto max-w-[1400px] px-6 sm:px-8 lg:px-12 py-8">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-[var(--xpay-ink)]">{greeting}</h1>
+            <p className="text-sm text-[var(--xpay-text-muted)]">{isBn ? "আপনার ড্যাশবোর্ড" : "Your dashboard"}</p>
+          </div>
+          <div className="flex gap-3">
+            <Link href="/#calculator" className="rounded-full bg-[var(--xpay-primary)] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[var(--xpay-primary-hover)]">Send money</Link>
+            <Link href="/planning" className="rounded-full border border-[var(--xpay-border)] bg-white px-6 py-2.5 text-sm font-semibold text-[var(--xpay-ink)] hover:bg-[var(--xpay-bg-subtle)]">New plan</Link>
+          </div>
+        </div>
+
+        <div className="mt-8 grid gap-6 sm:grid-cols-3">
+          <Card className="p-6"><p className="text-xs font-semibold text-[var(--xpay-text-muted)]">{isBn ? "এই মাসে পাঠানো" : "Total sent this month"}</p><p className="mt-2 text-2xl font-bold text-[var(--xpay-ink)]">{stats.sent}</p></Card>
+          <Card className="p-6"><p className="text-xs font-semibold text-[var(--xpay-text-muted)]">{isBn ? "সক্রিয় প্ল্যান" : "Active plans"}</p><p className="mt-2 text-2xl font-bold text-[var(--xpay-ink)]">{stats.plans}</p></Card>
+          <Card className="p-6"><p className="text-xs font-semibold text-[var(--xpay-text-muted)]">{isBn ? "পর্যালোচনাধীন" : "Pending review"}</p><p className="mt-2 text-2xl font-bold text-[var(--xpay-ink)]">{stats.flags}</p></Card>
+        </div>
+
+        <div className="mt-8">
+          <h2 className="font-semibold text-[var(--xpay-ink)]">{isBn ? "সাম্প্রতিক কার্যকলাপ" : "Recent activity"}</h2>
+          <Card className="mt-3 p-6 text-center text-sm text-[var(--xpay-text-muted)]">
+            No transfers yet — <Link href="/#calculator" className="text-[var(--xpay-primary)] font-semibold hover:underline">send your first one →</Link>
+          </Card>
+        </div>
+
+        <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <Link href="/planning" className="rounded-2xl border border-[var(--xpay-border)] bg-white p-6 hover:shadow-md transition"><Wallet className="text-[var(--xpay-primary)]" size={20}/><p className="mt-3 font-semibold text-[var(--xpay-ink)]">Planning</p></Link>
+          <Link href="/healthcare" className="rounded-2xl border border-[var(--xpay-border)] bg-white p-6 hover:shadow-md transition"><HeartPulse className="text-[var(--xpay-primary)]" size={20}/><p className="mt-3 font-semibold text-[var(--xpay-ink)]">Healthcare</p></Link>
+          <Link href="/insurance" className="rounded-2xl border border-[var(--xpay-border)] bg-white p-6 hover:shadow-md transition"><Shield className="text-[var(--xpay-primary)]" size={20}/><p className="mt-3 font-semibold text-[var(--xpay-ink)]">Insurance</p></Link>
+          <Link href="/fraud/review" className="rounded-2xl border border-[var(--xpay-border)] bg-white p-6 hover:shadow-md transition"><AlertTriangle className="text-[var(--xpay-primary)]" size={20}/><p className="mt-3 font-semibold text-[var(--xpay-ink)]">Fraud review</p></Link>
+        </div>
+      </main>
+    </div>
+  );
+}

@@ -137,7 +137,7 @@ export default function DocsPage() {
         const script = document.createElement("script");
         script.src = "https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js";
         script.onload = () => {
-          (window as any).mermaid.initialize({ startOnLoad: false, theme: "base", themeVariables: { primaryColor: "#E8F1FC", primaryBorderColor: "#0070E0", lineColor: "#0C2340" } });
+          (window as any).mermaid.initialize({ startOnLoad: false, theme: "base", themeVariables: { primaryColor: "#E8F1FC", primaryBorderColor: "var(--xpay-primary)", lineColor: "#0C2340" } });
           setMermaidRendered(true);
         };
         script.onerror = () => setMermaidRendered(false);
@@ -263,7 +263,7 @@ export default function DocsPage() {
             <a href="/" className="flex items-center gap-2">
               <BrandMark />
             </a>
-            <a href="/" className="text-sm font-medium text-[#0070E0] hover:text-[#005FC2]">
+            <a href="/" className="text-sm font-medium text-[var(--xpay-primary)] hover:text-[var(--xpay-primary-hover)]">
               ← Back to app
             </a>
           </div>
@@ -290,7 +290,7 @@ export default function DocsPage() {
               If you are an Admin, sign in to bypass this check and edit the schedule.
             </p>
             <div className="mt-6 flex justify-center gap-3">
-              <a href="/login" className="rounded-lg bg-[#0070E0] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#005FC2]">
+              <a href="/login" className="rounded-lg bg-[var(--xpay-primary)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--xpay-primary-hover)]">
                 Sign in as Admin
               </a>
               <a href="/" className="rounded-lg border border-[#DCE3EC] bg-white px-5 py-2.5 text-sm font-semibold text-[#0C2340] hover:bg-[#F4F7FB]">
@@ -362,7 +362,7 @@ export default function DocsPage() {
               <a href="#competition" className="block px-3 py-1.5 rounded-lg text-[#33415C] hover:bg-white hover:text-[#0C2340] border border-transparent hover:border-[#DCE3EC]">
                 Competition
               </a>
-              <a href="#traction" className="block px-3 py-1.5 rounded-lg bg-[#E8F1FC] text-[#0C2340] border border-[#0070E0]/20 font-medium flex items-center gap-2">
+              <a href="#traction" className="block px-3 py-1.5 rounded-lg bg-blue-50 text-[#0C2340] border border-[var(--xpay-primary)]/20 font-medium flex items-center gap-2">
                 <BarChart3 size={14} /> Live Traction
               </a>
               <p className="px-3 py-2 mt-4 text-xs font-semibold tracking-widest text-[#94A3B8] uppercase">Team</p>
@@ -396,7 +396,7 @@ export default function DocsPage() {
         <main ref={contentRef} className="flex-1 min-w-0 space-y-8">
           {/* Hero */}
           <div className="bg-white border border-[#DCE3EC] rounded-xl p-6 sm:p-8 shadow-[0_1px_2px_rgba(12,35,64,.06)]">
-            <div className="inline-flex items-center gap-2 rounded-full bg-[#E8F1FC] border border-[#0070E0]/20 px-3 py-1 text-xs font-semibold text-[#0070E0]">
+            <div className="inline-flex items-center gap-2 rounded-full bg-blue-50 border border-[var(--xpay-primary)]/20 px-3 py-1 text-xs font-semibold text-[var(--xpay-primary)]">
               <Zap size={12} /> YC-Style Live Documentation
             </div>
             <h1 className="mt-3 text-3xl sm:text-4xl font-bold tracking-tight text-[#0C2340]">xPay — Make every taka count.</h1>
@@ -413,7 +413,7 @@ export default function DocsPage() {
           {/* Section 1 — Pitch Deck */}
           <section id="problem" className="bg-white border border-[#DCE3EC] rounded-xl p-6 sm:p-8 scroll-mt-24">
             <h2 className="text-xl font-bold text-[#0C2340] flex items-center gap-2">
-              <Globe size={18} className="text-[#0070E0]" /> Problem
+              <Globe size={18} className="text-[var(--xpay-primary)]" /> Problem
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-[#33415C]">
               Bangladesh received &gt; $20B in remittances annually; the UAE corridor (AED→BDT) is high-volume but opaque. Workers sending 1,000 AED home lose 30–60 AED to <strong>hidden FX markups and stacked fees</strong>, and payout rails (bKash, Nagad, bank) have different settlement times and incentive eligibility. Existing apps show headline fees, not the <em>net taka that arrives</em>.
@@ -422,7 +422,7 @@ export default function DocsPage() {
             <div className="mt-6 rounded-xl bg-[#F4F7FB] border border-[#DCE3EC] p-4">
               <label className="block text-xs font-semibold text-[#0C2340] mb-2 flex items-center justify-between">
                 <span>See the hidden cost (AED)</span>
-                <span className="font-mono text-[#0070E0]">{problemAmount} AED</span>
+                <span className="font-mono text-[var(--xpay-primary)]">{problemAmount} AED</span>
               </label>
               <input
                 type="range"
@@ -431,7 +431,7 @@ export default function DocsPage() {
                 step={100}
                 value={problemAmount}
                 onChange={(e) => setProblemAmount(parseInt(e.target.value))}
-                className="w-full h-2 bg-[#DCE3EC] rounded-lg appearance-none cursor-pointer accent-[#0070E0]"
+                className="w-full h-2 bg-[#DCE3EC] rounded-lg appearance-none cursor-pointer accent-[var(--xpay-primary)]"
               />
               <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
                 <div className="rounded-lg bg-white border border-[#DCE3EC] p-2.5">
@@ -474,16 +474,16 @@ export default function DocsPage() {
               </div>
             </div>
             {/* Live Quote Simulator Mockup */}
-            <div className="mt-6 rounded-xl border border-[#0070E0]/20 bg-[#E8F1FC] p-4">
+            <div className="mt-6 rounded-xl border border-[var(--xpay-primary)]/20 bg-blue-50 p-4">
               <p className="text-xs font-semibold text-[#0C2340] flex items-center gap-2">
-                <Zap size={14} className="text-[#0070E0]" /> Live Quote Simulator (Mockup)
+                <Zap size={14} className="text-[var(--xpay-primary)]" /> Live Quote Simulator (Mockup)
               </p>
               <div className="mt-3 flex flex-col sm:flex-row gap-2">
                 <input
                   value={simInput}
                   onChange={(e) => setSimInput(e.target.value)}
                   placeholder='Send 1,000 AED to bKash'
-                  className="flex-1 rounded-lg border border-[#0070E0]/20 bg-white px-3 py-2 text-sm text-[#0C2340] placeholder:text-[#94A3B8] focus:border-[#0070E0] focus:ring-2 focus:ring-[#0070E0]/20 outline-none"
+                  className="flex-1 rounded-lg border border-[var(--xpay-primary)]/20 bg-white px-3 py-2 text-sm text-[#0C2340] placeholder:text-[#94A3B8] focus:border-[var(--xpay-primary)] focus:ring-2 focus:ring-[var(--xpay-primary)]/20 outline-none"
                 />
                 <button
                   onClick={() => setSimResult("Route 1: bKash (Net: 29,450 BDT). Route 2: Bank (Net: 29,100 BDT).")}
@@ -493,7 +493,7 @@ export default function DocsPage() {
                 </button>
               </div>
               {simResult && (
-                <div className="mt-3 rounded-lg bg-white border border-[#0070E0]/20 p-3 font-mono text-xs leading-relaxed text-[#0C2340]">
+                <div className="mt-3 rounded-lg bg-white border border-[var(--xpay-primary)]/20 p-3 font-mono text-xs leading-relaxed text-[#0C2340]">
                   <p className="font-semibold text-[#067647]">✓ {simResult.split(".")[0].trim()}.</p>
                   <p className="text-[#64748B]">{simResult.split(".")[1]?.trim()}.</p>
                   <p className="text-[11px] text-[#94A3B8] mt-1">Mocked via frontend state — real quotes use exact Decimal via /api/agent/quote.</p>
@@ -504,7 +504,7 @@ export default function DocsPage() {
 
           <section id="why-now" className="bg-white border border-[#DCE3EC] rounded-xl p-6 sm:p-8 scroll-mt-24">
             <h2 className="text-xl font-bold text-[#0C2340] flex items-center gap-2">
-              <Clock size={18} className="text-[#0070E0]" /> Why Now
+              <Clock size={18} className="text-[var(--xpay-primary)]" /> Why Now
             </h2>
             <ul className="mt-3 list-disc pl-5 space-y-1 text-sm leading-relaxed text-[#33415C]">
               <li>
@@ -548,7 +548,7 @@ export default function DocsPage() {
                   </tr>
                   <tr>
                     <td className="py-2 pr-4 text-[#33415C]">MCP integration</td>
-                    <td className="py-2 px-3 font-medium text-[#0070E0]">Read-only FastMCP (5 tools, prompt)</td>
+                    <td className="py-2 px-3 font-medium text-[var(--xpay-primary)]">Read-only FastMCP (5 tools, prompt)</td>
                     <td className="py-2 px-3 text-[#64748B]">—</td>
                   </tr>
                 </tbody>
@@ -568,7 +568,7 @@ export default function DocsPage() {
 
           <section id="traction" className="bg-white border border-[#DCE3EC] rounded-xl p-6 sm:p-8 scroll-mt-24">
             <h2 className="text-xl font-bold text-[#0C2340] flex items-center gap-2">
-              <BarChart3 size={18} className="text-[#0070E0]" /> Live Traction
+              <BarChart3 size={18} className="text-[var(--xpay-primary)]" /> Live Traction
             </h2>
             <p className="mt-1 text-xs text-[#94A3B8]">Live from PostgreSQL (AsyncSession) + MCP probe — {liveData?.timestamp ? new Date(liveData.timestamp).toLocaleString() : "loading..."}</p>
             <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -611,7 +611,7 @@ export default function DocsPage() {
           {/* Section 2 — Team */}
           <section id="team" className="bg-white border border-[#DCE3EC] rounded-xl p-6 sm:p-8 scroll-mt-24">
             <h2 className="text-xl font-bold text-[#0C2340] flex items-center gap-2">
-              <Users size={18} className="text-[#0070E0]" /> Team
+              <Users size={18} className="text-[var(--xpay-primary)]" /> Team
             </h2>
             <p className="mt-1 text-sm text-[#64748B]">PostgreSQL-backed team grid — Admins can add/remove via the gear drawer.</p>
             {team.length === 0 ? (
@@ -624,12 +624,12 @@ export default function DocsPage() {
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={m.image_url} alt={m.name} className="h-20 w-20 aspect-square object-cover rounded-full border-2 border-white shadow-sm" />
                     ) : (
-                      <div className="h-20 w-20 aspect-square rounded-full bg-gradient-to-br from-[#0070E0] to-[#0C2340] text-white flex items-center justify-center text-xl font-bold shadow-sm">
+                      <div className="h-20 w-20 aspect-square rounded-full bg-gradient-to-br from-[var(--xpay-primary)] to-[#0C2340] text-white flex items-center justify-center text-xl font-bold shadow-sm">
                         {getInitials(m.name)}
                       </div>
                     )}
                     <p className="mt-3 text-sm font-semibold text-[#0C2340]">{m.name}</p>
-                    <p className="text-xs font-medium text-[#0070E0]">{m.role}</p>
+                    <p className="text-xs font-medium text-[var(--xpay-primary)]">{m.role}</p>
                     <p className="text-xs text-[#64748B] mt-1 break-all">{m.email}</p>
                   </div>
                 ))}
@@ -685,10 +685,10 @@ export default function DocsPage() {
 
           <section id="data-flow" className="bg-white border border-[#DCE3EC] rounded-xl p-6 sm:p-8 scroll-mt-24">
             <h2 className="text-xl font-bold text-[#0C2340] flex items-center gap-2">
-              <GitBranch size={18} className="text-[#0070E0]" /> Data Flow
+              <GitBranch size={18} className="text-[var(--xpay-primary)]" /> Data Flow
             </h2>
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-medium">
-              <span className="rounded-full bg-[#E8F1FC] border border-[#0070E0]/20 px-3 py-1 text-[#0C2340]">Parse Intent</span>
+              <span className="rounded-full bg-blue-50 border border-[var(--xpay-primary)]/20 px-3 py-1 text-[#0C2340]">Parse Intent</span>
               <span className="text-[#94A3B8]">→</span>
               <span className="rounded-full bg-[#FFF4E0] border border-[#F59E0B]/20 px-3 py-1 text-[#0C2340]">MCP Tool (Sanctions/FX)</span>
               <span className="text-[#94A3B8]">→</span>
@@ -726,7 +726,7 @@ export default function DocsPage() {
 
           <section id="api-docs" className="bg-white border border-[#DCE3EC] rounded-xl p-6 sm:p-8 scroll-mt-24">
             <h2 className="text-xl font-bold text-[#0C2340] flex items-center gap-2">
-              <FileText size={18} className="text-[#0070E0]" /> API Docs
+              <FileText size={18} className="text-[var(--xpay-primary)]" /> API Docs
             </h2>
             <p className="mt-1 text-sm text-[#64748B]">Base: <code className="rounded bg-[#F4F7FB] border border-[#DCE3EC] px-1 font-mono text-xs">http://localhost:8000</code> — JWT Bearer auth required (except <code className="font-mono text-xs">/api/health</code>, <code className="font-mono text-xs">/api/ready</code>, <code className="font-mono text-xs">/metrics</code>, <code className="font-mono text-xs">/api/docs/*</code> public reads).</p>
             <div className="mt-4 space-y-3 text-sm">
@@ -743,8 +743,8 @@ export default function DocsPage() {
                 <div className="p-3 bg-[#F4F7FB] font-mono text-xs">Body: amount, payout_method, quote_id, confirmed + Idempotency-Key; RBAC: user/admin only; guest → 403</div>
               </div>
               <div className="rounded-lg border border-[#DCE3EC] overflow-hidden">
-                <div className="bg-[#0070E0] px-3 py-1.5 text-xs font-mono font-semibold text-white">GET /api/docs/live-data — NEW</div>
-                <div className="p-3 bg-[#E8F1FC] font-mono text-xs">Public → &#123;&quot;total_users&quot;, &quot;total_quotes&quot;, &quot;mcp_status&quot;&#125; from PostgreSQL</div>
+                <div className="bg-[var(--xpay-primary)] px-3 py-1.5 text-xs font-mono font-semibold text-white">GET /api/docs/live-data — NEW</div>
+                <div className="p-3 bg-blue-50 font-mono text-xs">Public → &#123;&quot;total_users&quot;, &quot;total_quotes&quot;, &quot;mcp_status&quot;&#125; from PostgreSQL</div>
               </div>
             </div>
           </section>
@@ -771,7 +771,7 @@ export default function DocsPage() {
               <div className="w-full max-w-[420px] bg-white border-l border-[#DCE3EC] flex flex-col overflow-hidden">
                 <div className="px-6 py-4 border-b border-[#DCE3EC] flex items-center justify-between">
                   <h2 className="text-sm font-bold text-[#0C2340] flex items-center gap-2">
-                    <Shield size={16} className="text-[#0070E0]" /> Admin — Live Docs
+                    <Shield size={16} className="text-[var(--xpay-primary)]" /> Admin — Live Docs
                   </h2>
                   <button onClick={() => setShowAdminDrawer(false)} className="rounded-lg border border-[#DCE3EC] p-1.5 hover:bg-[#F4F7FB]">
                     <X size={16} />
@@ -781,7 +781,7 @@ export default function DocsPage() {
                   <div>
                     <h3 className="text-xs font-semibold tracking-widest text-[#94A3B8] uppercase">Scheduling</h3>
                     <label className="mt-3 flex items-center gap-2 text-sm">
-                      <input type="checkbox" checked={editPublic} onChange={(e) => setEditPublic(e.target.checked)} className="rounded border-[#DCE3EC] text-[#0070E0] focus:ring-[#0070E0]" />
+                      <input type="checkbox" checked={editPublic} onChange={(e) => setEditPublic(e.target.checked)} className="rounded border-[#DCE3EC] text-[var(--xpay-primary)] focus:ring-[var(--xpay-primary)]" />
                       <span className="font-medium text-[#0C2340]">is_public</span>
                     </label>
                     <label className="mt-3 block text-xs font-medium text-[#0C2340]">
@@ -792,7 +792,7 @@ export default function DocsPage() {
                       End time
                       <input type="datetime-local" value={editEnd} onChange={(e) => setEditEnd(e.target.value)} className="mt-1 w-full rounded-lg border border-[#DCE3EC] px-3 py-2 text-sm" />
                     </label>
-                    <button onClick={handleSaveConfig} disabled={adminSaving} className="mt-3 w-full rounded-lg bg-[#0070E0] py-2.5 text-sm font-semibold text-white hover:bg-[#005FC2] disabled:opacity-40">
+                    <button onClick={handleSaveConfig} disabled={adminSaving} className="mt-3 w-full rounded-lg bg-[var(--xpay-primary)] py-2.5 text-sm font-semibold text-white hover:bg-[var(--xpay-primary-hover)] disabled:opacity-40">
                       {adminSaving ? "Saving..." : "Save config"}
                     </button>
                   </div>
@@ -830,7 +830,7 @@ export default function DocsPage() {
                   </div>
 
                   {adminMsg && (
-                    <div className="rounded-lg border border-[#0070E0]/20 bg-[#E8F1FC] px-3 py-2 text-xs text-[#0C2340]">{adminMsg}</div>
+                    <div className="rounded-lg border border-[var(--xpay-primary)]/20 bg-blue-50 px-3 py-2 text-xs text-[#0C2340]">{adminMsg}</div>
                   )}
                 </div>
               </div>

@@ -24,6 +24,16 @@
   --warning-tint: #FDF1E3;
   --danger: #B42318;
   --danger-tint: #FDECEA;
+  /* Brand — single source of truth per landing spec */
+  --xpay-primary: #2563EB;
+  --xpay-primary-hover: #1D4ED8;
+  --xpay-accent: #10B981;
+  --xpay-accent-hover: #059669;
+  --xpay-ink: #0F172A;
+  --xpay-bg: #FFFFFF;
+  --xpay-bg-subtle: #F8FAFC;
+  --xpay-text-muted: #475569;
+  --xpay-border: #E2E8F0;
 }
 
 @layer base {
