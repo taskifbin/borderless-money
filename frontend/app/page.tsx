@@ -8,41 +8,78 @@ import TopNav from "@/components/TopNav";
 import { getQuote, getFxOverview } from "@/lib/api";
 import { useLang } from "@/app/providers/LanguageProvider";
 import { useAuth } from "@/context/AuthContext";
+import { VoiceInputButton } from "@/components/VoiceInputButton";
 import type { FxOverview } from "@/lib/types";
 
 function LiveEstimateCard({ fx }: { fx: FxOverview | null }) {
+  const { lang } = useLang();
+  const { isAuthenticated } = useAuth();
   const [amount, setAmount] = useState("5,000");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<{ receive: number; fee: number; rate: number } | null>(null);
+  const [quotes, setQuotes] = useState<any[]|null>(null);
+  const [error, setError] = useState<string|null>(null);
+  const [isLive, setIsLive] = useState(false);
   const num = Number(amount.replace(/,/g, "")) || 0;
   const midRate = fx ? Number(fx.mid_market_exact) : 32.71;
   const midLabel = fx ? `${fx.mid_market_exact} BDT` : "32.71 BDT";
+  const parseAmount = (t:string)=>{
+    // minimal parser: digits + Bangla numerals
+    const bnMap:Record<string,string>={"০":"0","১":"1","২":"2","৩":"3","৪":"4","৫":"5","৬":"6","৭":"7","৮":"8","৯":"9"};
+    let s=t; Object.entries(bnMap).forEach(([k,v])=> s=s.replaceAll(k,v));
+    const m=s.replace(/,/g,"").match(/(\d+(?:\.\d+)?)/);
+    if(m) setAmount(Number(m[1]).toLocaleString());
+  };
   const estimate = async () => {
     if (!num) return;
-    setLoading(true);
+    setLoading(true); setError(null); setQuotes(null);
     try {
       const state: any = await getQuote({ amount: num, payout_method: "BKASH" } as any);
-      const best = state.routes?.find((r:any)=>r.is_best) ?? state.routes?.[0];
-      if (best) setResult({ receive: best.breakdown.true_net_receive_bdt, fee: best.fee_total_source, rate: best.fx_rate });
-      else throw new Error("no route");
-    } catch {
+      const routes = state.routes ?? state;
+      if (Array.isArray(routes) && routes.length>0){
+        setQuotes(routes);
+        const best = routes.find((r:any)=>r.is_best) ?? routes[0];
+        if (best) setResult({ receive: best.breakdown.true_net_receive_bdt, fee: best.fee_total_source, rate: best.fx_rate });
+        setIsLive(true);
+      } else throw new Error("no route");
+    } catch (e:any) {
+      const msg = e?.message || "Could not calculate";
+      if(msg==="API_UNREACHABLE" || msg.includes("401")) setError(msg==="API_UNREACHABLE" ? "Backend unreachable — showing Demo snapshot" : msg);
+      else setError(msg);
       setResult({ receive: 162248, fee: 12, rate: midRate });
+      setIsLive(false);
     } finally { setLoading(false); }
   };
   useEffect(()=>{ estimate(); }, [fx]);
   const displayReceive = result ? result.receive : 162248;
   const displayFee = result ? result.fee : 12;
+  const handleSend = async (route:any)=>{
+    if(!isAuthenticated){
+      window.location.href = `/auth/signin?next=${encodeURIComponent(`/#calculator`)}`;
+      return;
+    }
+    try{
+      const state:any = await (await import("@/lib/api")).executeTransfer({ amount: num, payout_method: "BKASH", selected_route_name: route.name, confirmed: true } as any);
+      alert(`Sent via ${route.name}: ${state.transaction?.payment_ref || state.transaction?.transaction_id || "simulated"}`);
+    }catch(e:any){ setError(e.message); }
+  };
   return (
     <div id="calculator" className="bg-white rounded-2xl shadow-[0_8px_30px_rgba(2,6,23,.08)] border border-[var(--xpay-border)] p-6 sm:p-8">
       <div className="flex items-center justify-between mb-6">
         <p className="text-sm font-semibold text-[var(--xpay-ink)]">Live Estimate</p>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-xs font-semibold text-emerald-700"><span className="h-2 w-2 rounded-full bg-[var(--xpay-accent)] animate-pulse"/> LIVE</span>
+        {isLive ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-xs font-semibold text-emerald-700"><span className="h-2 w-2 rounded-full bg-[var(--xpay-accent)] animate-pulse"/> LIVE</span>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-1 text-xs font-semibold text-amber-700">Demo snapshot</span>
+        )}
       </div>
       <label className="text-sm font-medium text-slate-700">You send</label>
       <div className="mt-2 flex items-center gap-3 rounded-xl border border-[var(--xpay-border)] bg-slate-50 px-4 py-3 focus-within:border-[var(--xpay-primary)] focus-within:ring-2 focus-within:ring-[var(--xpay-primary)]/20">
         <input value={amount} onChange={e=>setAmount(e.target.value)} className="flex-1 bg-transparent text-2xl font-bold text-[var(--xpay-ink)] outline-none" />
         <span className="text-sm font-semibold text-slate-500">AED</span>
+        <VoiceInputButton lang={lang as any} onTranscript={parseAmount} />
       </div>
+      <p className="mt-1 text-xs text-[var(--xpay-text-muted)]">Voice-friendly: say amounts in English or বাংলা — tap the mic</p>
       <div className="mt-4 rounded-xl bg-slate-50 border border-[var(--xpay-border)] px-4 py-3 flex items-center justify-between">
         <span className="text-xs font-medium text-slate-500">Mid-market rate</span>
         <span className="text-sm font-semibold text-[var(--xpay-ink)]">1 AED = {midLabel}</span>
@@ -56,6 +93,24 @@ function LiveEstimateCard({ fx }: { fx: FxOverview | null }) {
       <button onClick={estimate} disabled={loading} className="mt-6 w-full rounded-xl bg-[var(--xpay-primary)] text-white py-3.5 text-sm font-semibold hover:bg-[var(--xpay-primary-hover)] flex items-center justify-center gap-2 hover:shadow-lg transition">
         {loading ? <Loader2 size={16} className="animate-spin"/> : null} {loading ? "Calculating..." : "Calculate"} <ArrowRight size={16}/>
       </button>
+      {error && <div role="alert" className="mt-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-800">{error}</div>}
+      {quotes && quotes.length>0 && (
+        <div className="mt-6 border-t border-[var(--xpay-border)] pt-6">
+          <p className="text-sm font-semibold text-[var(--xpay-ink)] mb-3">Ranked routes</p>
+          <div className="space-y-2">
+            {quotes.slice(0,4).map((route:any)=>(
+              <div key={route.name} data-testid="route-row" className={`flex items-center justify-between rounded-xl border p-3 ${route.is_best ? "border-[var(--xpay-accent)] bg-emerald-50" : "border-[var(--xpay-border)] bg-white"}`}>
+                <div>
+                  <p className="text-sm font-semibold text-[var(--xpay-ink)] flex items-center gap-2">{route.name} {route.is_best && <span className="rounded-full bg-emerald-100 border border-emerald-200 px-2 py-0.5 text-xs text-emerald-700">Best</span>}</p>
+                  <p className="text-xs text-[var(--xpay-text-muted)]">{route.fx_rate} BDT/AED · AED {route.fee_total_source} · {route.settlement_time_hrs}h</p>
+                  <p className="text-xs text-[var(--xpay-text-muted)]">Recipient receives {route.breakdown?.true_net_receive_bdt?.toLocaleString()} BDT</p>
+                </div>
+                <button onClick={()=>handleSend(route)} className="rounded-full bg-[var(--xpay-primary)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--xpay-primary-hover)]">Send</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="mt-6 flex items-center justify-center gap-6 grayscale opacity-60 text-xs font-semibold text-slate-400">
         <span className="border border-[var(--xpay-border)] rounded px-2 py-1">SWIFT</span><span className="border border-[var(--xpay-border)] rounded px-2 py-1">VISA</span><span className="border border-[var(--xpay-border)] rounded px-2 py-1">Mastercard</span><span className="border border-[var(--xpay-border)] rounded px-2 py-1">MoneyGram</span><span className="border border-[var(--xpay-border)] rounded px-2 py-1">WU</span>
       </div>
