@@ -79,7 +79,7 @@ def scenario_a_successful_recommendation():
     best = routes[0] if routes else {}
     ok = (
         state.get("error") is None
-        and len(routes) == 5
+        and len(routes) == 7
         and best.get("name") == "Stellar Hybrid Anchor → BKASH"
         and best.get("breakdown", {}).get("true_net_receive_bdt") == 33423.20
         and best.get("breakdown", {}).get("true_net_receive_exact") == "33423.20"
@@ -214,7 +214,7 @@ def scenario_h_bengali_banglish():
     vague = intent_parser.parse_intent("send some money home")
     vague_ok = (vague["amount"] is None and vague["confidence"] < 0.6)
     state = orchestrator.run("quote", text="আমার মায়ের বিকাশে ১ হাজার টাকা পাঠাও")
-    pipeline_ok = (state.get("error") is None and len(state.get("routes", [])) == 5)
+    pipeline_ok = (state.get("error") is None and len(state.get("routes", [])) == 7)
     record("H", "Bengali numerals parse; Banglish parses amount+payout (currency ambiguity noted); "
                 "vague request → low confidence, asks default; full pipeline runs on Bengali",
            f"bn=500/BKASH/bn; banglish=1500/BKASH (currency parsed as '{bl['source_currency']}' — "
