@@ -25,6 +25,8 @@ export default function HealthcarePage() {
   const [quoteError, setQuoteError] = useState<string|null>(null);
   const [paying, setPaying] = useState(false);
   const [invoices, setInvoices] = useState<any[]>([]);
+  const [vouchers, setVouchers] = useState<any[]>([]);
+  const [selectedVoucher, setSelectedVoucher] = useState<string|null>(null);
 
   const types = ["All","CLINIC","DIAGNOSTIC","PHARMACY","HOSPITAL"];
 
@@ -51,7 +53,13 @@ export default function HealthcarePage() {
       if(res.ok){ const d=await res.json(); setInvoices(Array.isArray(d)?d:[]); }
     }catch{}
   };
-  useEffect(()=>{ loadInvoices(); },[]);
+  const loadVouchers = async()=>{
+    try{
+      const res = await fetch(`${API_BASE}/api/protection/benefits`, { headers:{...authHeaders()}});
+      if(res.ok){ const d=await res.json(); setVouchers(d.vouchers || []); }
+    }catch{}
+  };
+  useEffect(()=>{ loadInvoices(); loadVouchers(); },[]);
 
   const requestQuote = async ()=>{
     if(!quoteProvider) return;
@@ -100,6 +108,17 @@ export default function HealthcarePage() {
       <main className="mx-auto max-w-[1400px] px-6 sm:px-8 lg:px-12 py-8">
         <h1 className="text-2xl font-bold text-[var(--xpay-ink)]">{isBn ? "স্বাস্থ্যসেবা — যাচাইকৃত প্রদানকারী" : "Healthcare — Verified Providers"}</h1>
         <p className="mt-2 text-sm text-[var(--xpay-text-muted)]">{isBn ? "শুধু VERIFIED প্রদানকারী।" : "Verified providers only. Pay clinics, diagnostics, pharmacies with consent-based invoices."}</p>
+
+        {vouchers.filter((v:any)=> v.status==="ACTIVE").length>0 && (
+          <Card className="mt-4 p-4 bg-[var(--xpay-accent)]/5 border-[var(--xpay-accent)]/20">
+            <p className="text-sm font-semibold text-[var(--xpay-ink)]">You have a {vouchers.find((v:any)=>v.status==="ACTIVE")?.amount_bdt || "500"} BDT health voucher from xPay Protection → Apply when paying a verified provider</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {vouchers.filter((v:any)=>v.status==="ACTIVE").map((v:any)=>(
+                <button key={v.voucher_id} onClick={()=> setSelectedVoucher(v.voucher_id)} className={`rounded-full px-3 py-1 text-xs font-medium border ${selectedVoucher===v.voucher_id ? "bg-[var(--xpay-primary)] text-white border-[var(--xpay-primary)]" : "bg-white border-[var(--xpay-border)] text-[var(--xpay-ink)]"}`}>{v.code} · {v.amount_bdt} BDT</button>
+              ))}
+            </div>
+          </Card>
+        )}
 
         <div className="mt-6 flex flex-wrap gap-2 items-center">
           <div className="flex gap-2">

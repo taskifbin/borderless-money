@@ -17,6 +17,8 @@ export default function InsurancePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string|null>(null);
   const [policies, setPolicies] = useState<any[]>([]);
+  const [benefits, setBenefits] = useState<any>(null);
+  const [status, setStatus] = useState<any>(null);
   const [buyError, setBuyError] = useState<string|null>(null);
   const categories = ["All","TRAVEL","ACCIDENT","EMERGENCY_MEDICAL","REMITTANCE_DELIVERY","TERM_LIFE"];
 
@@ -40,7 +42,15 @@ export default function InsurancePage() {
       if(res.ok){ const d=await res.json(); setPolicies(Array.isArray(d)?d:[]); }
     }catch{}
   };
-  useEffect(()=>{ loadPolicies(); },[]);
+  const loadBenefits = async()=>{
+    try{
+      const res = await fetch(`${API_BASE}/api/protection/benefits`, { headers:{...authHeaders()}});
+      if(res.ok) setBenefits(await res.json());
+      const res2 = await fetch(`${API_BASE}/api/protection/status`, { headers:{...authHeaders()}});
+      if(res2.ok) setStatus(await res2.json());
+    }catch{}
+  };
+  useEffect(()=>{ loadPolicies(); loadBenefits(); },[]);
 
   const buy = async (product:any)=>{
     setBuyError(null);
@@ -59,6 +69,38 @@ export default function InsurancePage() {
       <main className="mx-auto max-w-[1400px] px-6 sm:px-8 lg:px-12 py-8">
         <h1 className="text-2xl font-bold text-[var(--xpay-ink)]">{isBn ? "বীমা — লাইসেন্সপ্রাপ্ত পার্টনার" : "Insurance — Licensed Partners"}</h1>
         <p className="mt-2 text-sm text-[var(--xpay-text-muted)]">Full terms, conditions, exclusions and claim procedures are governed solely by the insurer. xPay facilitates purchase and premium payment only.</p>
+
+        <div id="my-benefits" className="mt-6">
+          <h2 className="text-lg font-semibold text-[var(--xpay-ink)]">{isBn ? "আমার এক্সপে অর্জিত সুবিধা" : "My xPay Earned Benefits"}</h2>
+          {status && (
+            <div className="mt-2 rounded-xl border border-[var(--xpay-border)] bg-white p-4">
+              <p className="text-sm font-medium text-[var(--xpay-ink)]">{status.current_tier ? status.current_tier : "No tier yet"} · {status.lifetime_points} pts {status.next_tier ? `· ${status.points_to_next} pts to ${status.next_tier}` : ""}</p>
+              <div className="mt-2 h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-[var(--xpay-primary)]" style={{width: `${Math.min(100, (status.lifetime_points / 300)*100)}%`}} /></div>
+            </div>
+          )}
+          {benefits && (
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {(benefits.vouchers || []).map((v:any)=>(
+                <Card key={v.voucher_id} className="p-4">
+                  <p className="text-sm font-semibold">Health Voucher {v.amount_bdt} BDT · {v.code}</p>
+                  <p className="text-xs text-[var(--xpay-text-muted)]">{v.status} · Sponsored by xPay — not a commercial insurer</p>
+                </Card>
+              ))}
+              {(benefits.policies || []).filter((p:any)=> p.source==="EARNED_BY_XPAY").map((p:any)=>(
+                <Card key={p.benefit_policy_id} className="p-4">
+                  <p className="text-sm font-semibold">xPay Policy {p.policy_number} · {p.status}</p>
+                  <p className="text-xs text-[var(--xpay-text-muted)]">{p.coverage_summary_en} · Sponsored by xPay — not a commercial insurer</p>
+                </Card>
+              ))}
+              {(benefits.vouchers||[]).length===0 && (benefits.policies||[]).filter((p:any)=>p.source==="EARNED_BY_XPAY").length===0 && <p className="text-sm text-[var(--xpay-text-muted)]">No earned benefits yet — send via xPay Pathway or save to earn.</p>}
+            </div>
+          )}
+        </div>
+
+        <div className="mt-8">
+          <h2 className="text-lg font-semibold text-[var(--xpay-ink)]">Licensed Partner Marketplace</h2>
+          <p className="text-sm text-[var(--xpay-text-muted)] mt-1">Want more coverage? Buy from licensed partners below. xPay benefits are additive, not a replacement.</p>
+        </div>
 
         <div className="mt-6 flex flex-wrap gap-2 items-center">
           {categories.map(c=>(

@@ -1,0 +1,35 @@
+{
+  "pathway_rails": ["Stellar Hybrid Anchor", "xpay_direct_bkash", "xpay_direct_nagad"],
+  "tiers": [
+    {
+      "id": "starter",
+      "name_en": "Starter Protection",
+      "name_bn": "স্টার্টার সুরক্ষা",
+      "required_points": 100,
+      "benefits": {
+        "health_voucher_bdt": "500.00",
+        "insurance_policy_template_id": "xpay_micro_accident_starter",
+        "insurance_coverage_summary_en": "Micro accidental hospital cash benefit up to 10,000 BDT",
+        "insurance_coverage_summary_bn": "দুর্ঘটনাজনিত হাসপাতাল ভাতা ১০,০০০ টাকা পর্যন্ত"
+      }
+    },
+    {
+      "id": "protected",
+      "name_en": "xPay Protected",
+      "name_bn": "এক্সপে সুরক্ষিত",
+      "required_points": 300,
+      "benefits": {
+        "health_voucher_bdt": "1500.00",
+        "insurance_policy_template_id": "xpay_micro_emergency_protected",
+        "insurance_coverage_summary_en": "Emergency medical + remittance delivery coverage up to 25,000 BDT",
+        "insurance_coverage_summary_bn": "জরুরি চিকিৎসা ও রেমিট্যান্স ডেলিভারি কভারেজ ২৫,০০০ টাকা পর্যন্ত"
+      }
+    }
+  ],
+  "point_rules": {
+    "per_100_aed_on_xpay_pathway": 10,
+    "per_100_aed_on_external_rail": 2,
+    "savings_balance_bdt_per_1000_per_month": 5,
+    "min_send_aed_for_pathway_credit": "1000.00"
+  }
+}

@@ -50,6 +50,12 @@ from app.models.healthcare import (  # noqa: F401
     HealthcareProvider,
     HealthcareQuote,
 )
+from app.models.protection import (  # noqa: F401
+    HealthVoucher,
+    ProtectionPointsLedger,
+    UserProtectionStatus,
+    XpayBenefitPolicy,
+)
 
 
 # this is the Alembic Config object, which provides

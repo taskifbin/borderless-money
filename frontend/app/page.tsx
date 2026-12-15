@@ -134,9 +134,10 @@ function LiveEstimateCard({ fx }: { fx: FxOverview | null }) {
       {!isAuthenticated && quotes && quotes.length>0 ? (
         <div className="mt-6 space-y-3">
           <div className="rounded-xl border border-[var(--xpay-border)] bg-white p-4">
-            <div className="text-xs font-medium uppercase tracking-wide text-[var(--xpay-text-muted)]">Best route</div>
+            <div className="text-xs font-medium uppercase tracking-wide text-[var(--xpay-text-muted)]">Best route {quotes[0].is_xpay_pathway && <span className="ml-2 rounded-full bg-[var(--xpay-primary)]/10 border border-[var(--xpay-primary)]/20 px-2 py-0.5 text-xs font-medium text-[var(--xpay-primary)]">xPay Pathway</span>}</div>
             <div className="mt-1 text-2xl font-bold text-[var(--xpay-accent)]">{quotes[0].breakdown?.true_net_receive_bdt?.toLocaleString() || displayReceive.toLocaleString()} BDT</div>
-            <div className="mt-1 text-sm text-[var(--xpay-text-muted)]">{quotes[0].name} · {quotes[0].settlement_time_hrs}h</div>
+            <div className="mt-1 text-sm text-[var(--xpay-text-muted)]">{quotes[0].name} · {quotes[0].settlement_time_hrs}h {quotes[0].is_xpay_pathway ? "· Sign in to earn protection" : ""}</div>
+            {quotes[0].is_xpay_pathway && <div className="text-xs text-[var(--xpay-accent)] mt-1">xPay Pathway · Sign in to earn protection</div>}
           </div>
           <div className="rounded-xl border border-dashed border-[var(--xpay-border)] bg-[var(--xpay-bg-subtle)] p-4 text-center">
             <div className="text-sm font-medium text-[var(--xpay-ink)]">{lang==="bn" ? "সব রুট দেখতে ও পাঠাতে সাইন ইন করুন" : "Sign in to see all ranked routes and send"}</div>
@@ -157,6 +158,7 @@ function LiveEstimateCard({ fx }: { fx: FxOverview | null }) {
                 onClick={()=> setSelectedIndex(i)}
                 aria-pressed={selectedIndex===i}
                 data-testid="route-row"
+                data-xpay-pathway={q.is_xpay_pathway ? "true" : "false"}
                 className={`flex w-full items-center justify-between gap-3 rounded-xl border p-3 text-left transition ${selectedIndex===i ? "border-[var(--xpay-primary)] bg-[var(--xpay-primary)]/5 ring-2 ring-[var(--xpay-primary)]/20" : "border-[var(--xpay-border)] bg-white hover:border-[var(--xpay-primary)]/40"}`}
               >
                 <div className="flex items-start gap-3">
@@ -164,9 +166,10 @@ function LiveEstimateCard({ fx }: { fx: FxOverview | null }) {
                     {selectedIndex===i && <div className="h-2 w-2 rounded-full bg-[var(--xpay-primary)]" />}
                   </div>
                   <div>
-                    <div className="text-sm font-semibold text-[var(--xpay-ink)]">{q.name}</div>
-                    <div className="mt-0.5 text-xs text-[var(--xpay-text-muted)]">{q.fx_rate} BDT/AED · AED {q.fee_total_source} · {q.settlement_time_hrs}h</div>
+                    <div className="text-sm font-semibold text-[var(--xpay-ink)] flex items-center gap-2">{q.name} {q.is_xpay_pathway && <span className="rounded-full bg-[var(--xpay-primary)]/10 border border-[var(--xpay-primary)]/20 px-2 py-0.5 text-xs font-medium text-[var(--xpay-primary)]">xPay Pathway</span>} {q.is_xpay_pathway && q.protection_points_if_sent ? <span className="text-xs text-[var(--xpay-accent)]">+{q.protection_points_if_sent} pts</span> : null}</div>
+                    <div className="mt-0.5 text-xs text-[var(--xpay-text-muted)]">{q.fx_rate} BDT/AED · AED {q.fee_total_source} · {q.settlement_time_hrs}h {q.is_xpay_pathway && q.pathway_label_en ? `· ${q.pathway_label_en}` : ""}</div>
                     <div className="mt-0.5 text-sm font-medium text-[var(--xpay-ink)]">Recipient receives {q.breakdown?.true_net_receive_bdt?.toLocaleString()} BDT</div>
+                    {q.is_xpay_pathway && <div className="text-xs text-[var(--xpay-accent)]">Earns Health & Insurance benefit</div>}
                   </div>
                 </div>
                 {i===0 && <span className="rounded-full bg-[var(--xpay-accent)]/10 px-2 py-0.5 text-xs font-medium text-[var(--xpay-accent)]">Best</span>}
@@ -193,7 +196,15 @@ function LiveEstimateCard({ fx }: { fx: FxOverview | null }) {
               <div className="flex justify-between"><dt className="text-[var(--xpay-text-muted)]">Fee</dt><dd>AED {quotes[selectedIndex].fee_total_source}</dd></div>
               <div className="flex justify-between"><dt className="text-[var(--xpay-text-muted)]">Speed</dt><dd>{quotes[selectedIndex].settlement_time_hrs}h</dd></div>
               <div className="flex justify-between"><dt className="text-[var(--xpay-text-muted)]">Recipient</dt><dd>***-***-1234</dd></div>
+              {quotes[selectedIndex].is_xpay_pathway && (
+                <div className="flex justify-between"><dt className="text-[var(--xpay-text-muted)]">Earns</dt><dd className="font-medium text-[var(--xpay-accent)]">+{quotes[selectedIndex].protection_points_if_sent || 0} protection points</dd></div>
+              )}
             </dl>
+            {quotes[selectedIndex].is_xpay_pathway && (
+              <div className="mt-3 rounded-lg bg-[var(--xpay-primary)]/5 border border-[var(--xpay-primary)]/20 p-3 text-xs text-[var(--xpay-ink)]">
+                {quotes[selectedIndex].protection_points_if_sent ? `Earns: +${quotes[selectedIndex].protection_points_if_sent} protection points` : "Earns protection points"} {quotes[selectedIndex].is_xpay_pathway ? "· Unlocks Health & Insurance benefit when you reach tier" : ""}
+              </div>
+            )}
             <div className="mt-6 flex gap-2">
               <button onClick={()=> setConfirming(false)} className="flex-1 rounded-lg border border-[var(--xpay-border)] py-2 text-sm font-medium text-[var(--xpay-ink)] hover:bg-[var(--xpay-bg-subtle)]">Cancel</button>
               <button onClick={confirmSend} disabled={sending} className="flex-1 rounded-lg bg-[var(--xpay-primary)] py-2 text-sm font-medium text-white hover:bg-[var(--xpay-primary-hover)] disabled:opacity-50">{sending ? "Sending..." : "Confirm & Send"}</button>
@@ -219,6 +230,18 @@ function LiveEstimateCard({ fx }: { fx: FxOverview | null }) {
               <div className="flex justify-between"><dt className="text-[var(--xpay-text-muted)]">Route</dt><dd className="text-right">{receipt.route_label}</dd></div>
               <div className="flex justify-between"><dt className="text-[var(--xpay-text-muted)]">Status</dt><dd><span className="rounded-full bg-[var(--xpay-accent)]/10 px-2 py-0.5 text-xs font-medium text-[var(--xpay-accent)]">{receipt.status}</span></dd></div>
               <div className="flex justify-between"><dt className="text-[var(--xpay-text-muted)]">When</dt><dd>{new Date(receipt.created_at).toLocaleString()}</dd></div>
+              {receipt.protection && (
+                <div className="mt-3 rounded-lg bg-[var(--xpay-primary)]/5 border border-[var(--xpay-primary)]/20 p-3">
+                  <p className="text-xs font-semibold text-[var(--xpay-ink)]">Protection +{receipt.protection.points_earned} points earned</p>
+                  <p className="text-xs text-[var(--xpay-text-muted)]">Tier: {receipt.protection.current_tier || "none"} {receipt.protection.tier_unlocked_now ? "· Unlocked!" : ""}</p>
+                  {receipt.protection.benefit_unlocked && (
+                    <div className="mt-2 rounded-lg bg-[var(--xpay-accent)]/10 border border-[var(--xpay-accent)]/20 p-2">
+                      <p className="text-xs font-semibold text-[var(--xpay-accent)]">Health Voucher {receipt.protection.benefit_unlocked.health_voucher_bdt} BDT · Code {receipt.protection.benefit_unlocked.voucher_code}</p>
+                      <p className="text-xs text-[var(--xpay-ink)]">xPay Policy {receipt.protection.benefit_unlocked.xpay_policy_number} Active</p>
+                    </div>
+                  )}
+                </div>
+              )}
             </dl>
             <div className="mt-6 flex gap-2">
               <button onClick={()=> window.print()} className="flex-1 rounded-lg border border-[var(--xpay-border)] py-2 text-sm font-medium text-[var(--xpay-ink)] hover:bg-[var(--xpay-bg-subtle)]">{lang==="bn" ? "প্রিন্ট" : "Print"}</button>
