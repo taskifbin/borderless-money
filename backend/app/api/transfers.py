@@ -89,65 +89,83 @@ async def execute_transfer(payload: ExecuteIn, current_user: User = Depends(get_
         points_earned = _pts2(amount_sent, is_pathway)
     except:
         points_earned = 0
-    # Lifetime points before this transfer
+    # Lifetime points before this transfer — try DB first, fallback to in-memory
     lifetime_before = 0
     tier_before = None
     try:
         from app.services.protection.points_ledger import get_lifetime_points as _glp
         from app.services.protection.eligibility import get_or_create_status as _gocs
-        # Use sync DB not available here (no DB in transfers execute), use in-memory ledger fallback
-        # For demo, track lifetime via store._protection_points dict
-        if not hasattr(store, "_protection_points"):
-            store._protection_points = {}  # type: ignore
-        lifetime_before = store._protection_points.get(current_user.id, 0)  # type: ignore
-        tier_before = _tier2(lifetime_before) if lifetime_before else None
+        # Try DB
+        try:
+            lifetime_before = await _glp(db, current_user.id)
+            # Also ensure status exists
+            status_obj = await _gocs(db, current_user.id)
+            tier_before = _tier2(lifetime_before) if lifetime_before else None
+        except:
+            # Fallback in-memory
+            if not hasattr(store, "_protection_points"):
+                store._protection_points = {}  # type: ignore
+            lifetime_before = store._protection_points.get(current_user.id, 0)  # type: ignore
+            tier_before = _tier2(lifetime_before) if lifetime_before else None
     except: pass
     lifetime_after = lifetime_before + int(points_earned)
     tier_after = None
     tier_unlocked_now = False
     benefit_unlocked = None
-    try:
-        from app.services.protection.tiers import get_tier_by_points as _gt
-        tier_after = _gt(lifetime_after)
-        tier_before_id = tier_before.get("id") if tier_before else None
-        tier_after_id = tier_after.get("id") if tier_after else None
-        tier_unlocked_now = tier_after_id and tier_after_id != tier_before_id
-        if tier_unlocked_now and tier_after:
-            # Issue benefit deterministically (in-memory)
-            benefits = tier_after.get("benefits", {})
-            voucher_code = "XPV-" + uuid.uuid4().hex[:8].upper()
-            policy_number = "XPY-BEN-" + uuid.uuid4().hex[:8].upper()
-            benefit_unlocked = {
-                "health_voucher_bdt": benefits.get("health_voucher_bdt", "0.00"),
-                "voucher_code": voucher_code,
-                "xpay_policy_number": policy_number,
-                "coverage_summary_en": benefits.get("insurance_coverage_summary_en",""),
-                "coverage_summary_bn": benefits.get("insurance_coverage_summary_bn",""),
-            }
-            # Store for protection benefits listing (in-memory)
-            if not hasattr(store, "_protection_benefits"):
-                store._protection_benefits = {}  # type: ignore
-            store._protection_benefits.setdefault(current_user.id, []).append({"tier_id": tier_after_id, "voucher_code": voucher_code, "policy_number": policy_number, "benefits": benefits})  # type: ignore
-    except: pass
-    # Update in-memory lifetime (idempotent — only if not already awarded for this quote)
+    # Check idempotency for points (already awarded for this quote)
+    already_awarded = False
     try:
         if not hasattr(store, "_protection_ledger"):
             store._protection_ledger = set()  # type: ignore
         ledger_key = (current_user.id, payload.quote_id)
-        if ledger_key not in store._protection_ledger:  # type: ignore
+        if ledger_key in store._protection_ledger:  # type: ignore
+            already_awarded = True
+    except: pass
+    if already_awarded:
+        points_earned = 0
+        lifetime_after = lifetime_before
+        tier_after = tier_before
+        tier_unlocked_now = False
+        benefit_unlocked = None
+    else:
+        try:
+            from app.services.protection.tiers import get_tier_by_points as _gt
+            tier_after = _gt(lifetime_after)
+            tier_before_id = tier_before.get("id") if tier_before else None
+            tier_after_id = tier_after.get("id") if tier_after else None
+            tier_unlocked_now = tier_after_id and tier_after_id != tier_before_id
+            if tier_unlocked_now and tier_after:
+                benefits = tier_after.get("benefits", {})
+                voucher_code = "XPV-" + uuid.uuid4().hex[:8].upper()
+                policy_number = "XPY-BEN-" + uuid.uuid4().hex[:8].upper()
+                benefit_unlocked = {
+                    "health_voucher_bdt": benefits.get("health_voucher_bdt", "0.00"),
+                    "voucher_code": voucher_code,
+                    "xpay_policy_number": policy_number,
+                    "coverage_summary_en": benefits.get("insurance_coverage_summary_en",""),
+                    "coverage_summary_bn": benefits.get("insurance_coverage_summary_bn",""),
+                }
+                # Persist to DB as well (benefit issuer)
+                try:
+                    from app.services.protection.benefit_issuer import issue_for_tier as _issue
+                    await _issue(db, current_user.id, tier_after)
+                except: pass
+                if not hasattr(store, "_protection_benefits"):
+                    store._protection_benefits = {}  # type: ignore
+                store._protection_benefits.setdefault(current_user.id, []).append({"tier_id": tier_after_id, "voucher_code": voucher_code, "policy_number": policy_number, "benefits": benefits})  # type: ignore
+        except: pass
+        # Persist points to DB and in-memory (only if not already awarded)
+        try:
+            from app.services.protection.points_ledger import append_points as _ap
+            from app.services.protection.eligibility import update_points_and_tier as _up
+            try:
+                await _ap(db, current_user.id, "TRANSFER", int(points_earned), transfer_id=payload.quote_id, amount_basis=str(amount_sent))
+                await _up(db, current_user.id, lifetime_after)
+            except:
+                pass
             store._protection_ledger.add(ledger_key)  # type: ignore
             store._protection_points[current_user.id] = lifetime_after  # type: ignore
-        else:
-            # Already awarded — keep previous lifetime, points_earned is still reported but not double-counted
-            # For idempotent second call, lifetime_after should reflect previous, not double
-            # So adjust: if already awarded, points_earned should be 0 for second call? But spec says no double-award, so lifetime stays same
-            # For demo, keep points_earned as original but lifetime doesn't double
-            points_earned = 0
-            lifetime_after = lifetime_before
-            tier_after = tier_before
-            tier_unlocked_now = False
-            benefit_unlocked = None
-    except: pass
+        except: pass
 
     transfer_id = "tx_" + uuid.uuid4().hex[:12]
     reference_number = "XPY-" + datetime.now(timezone.utc).strftime("%Y-%m-%d-") + uuid.uuid4().hex[:6].upper()
