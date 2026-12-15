@@ -1,4 +1,5 @@
 {
+  "_comment_pathway": "Option A — pathway = xPay rails only (Stellar Hybrid Anchor, xpay_direct_*). Visa/Mastercard are card networks, not xPay rails, so they are NOT pathway and earn external rail points (2 per 100 AED). To make them pathway, add 'visa_direct' and 'mastercard_send' here and they would earn 10 per 100 AED.",
   "pathway_rails": ["Stellar Hybrid Anchor", "xpay_direct_bkash", "xpay_direct_nagad"],
   "tiers": [
     {

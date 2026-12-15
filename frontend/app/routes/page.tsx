@@ -80,6 +80,7 @@ function RoutesContent(){
 
   const routes = quote?.routes ?? [];
   const amount = quote?.amount;
+  const isExpired = quote?.expires_at ? new Date(quote.expires_at) < new Date() : quote?.status === "EXPIRED";
 
   const confirmSend = async ()=>{
     if(selectedIndex===null || !routes[selectedIndex]) return;
@@ -93,6 +94,7 @@ function RoutesContent(){
       const receiptData = await res.json();
       setReceipt(receiptData);
       setConfirming(false);
+      try{ sessionStorage.removeItem("xpay.quote"); }catch{}
       // Navigate to receipt page after short delay
       setTimeout(()=> router.push(`/receipt/${receiptData.transfer_id}`), 800);
     }catch(e:any){ setError(e.message ?? "Could not send transfer"); }
@@ -110,7 +112,13 @@ function RoutesContent(){
           </p>
         )}
         {error && <div role="alert" className="mt-4 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-800">{error}</div>}
-        {!isAuthenticated && routes.length>0 ? (
+        {isExpired && (
+          <div role="alert" className="mt-4 rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-800">
+            Quote expired — please recalculate.
+            <Link href="/?resume_calc=1" className="ml-3 inline-flex rounded-lg bg-[var(--xpay-primary)] px-3 py-1 text-xs font-medium text-white">Recalculate</Link>
+          </div>
+        )}
+        {!isExpired && !isAuthenticated && routes.length>0 ? (
           <div className="mt-6 space-y-3">
             <div className="rounded-xl border border-[var(--xpay-border)] bg-white p-4">
               <div className="text-xs font-medium uppercase tracking-wide text-[var(--xpay-text-muted)]">Best route {routes[0].is_xpay_pathway && <span className="ml-2 rounded-full bg-[var(--xpay-primary)]/10 border border-[var(--xpay-primary)]/20 px-2 py-0.5 text-xs font-medium text-[var(--xpay-primary)]">xPay Pathway</span>}</div>
@@ -125,7 +133,7 @@ function RoutesContent(){
               </div>
             </div>
           </div>
-        ) : routes.length>0 ? (
+        ) : !isExpired && routes.length>0 ? (
           <div className="mt-6">
             <div className="space-y-2">
               {routes.map((q:any,i:number)=>(
