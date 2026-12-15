@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { useLang } from "@/app/providers/LanguageProvider";
 
-export default function SignInPage() {
+function SignInContent() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -47,5 +47,13 @@ export default function SignInPage() {
         <p className="mt-6 text-center text-sm text-[var(--xpay-text-muted)]">{t.noAccount} <Link href="/auth/signup" className="font-semibold text-[var(--xpay-primary)] hover:underline">{t.signup}</Link></p>
       </Card>
     </main>
+  );
+}
+
+export default function SignInPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-slate-500">Loading...</div>}>
+      <SignInContent />
+    </Suspense>
   );
 }

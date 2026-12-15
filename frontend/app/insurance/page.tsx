@@ -1,10 +1,22 @@
 "use client";
+import TopNav from "@/components/TopNav";
+import { Card } from "@/components/ui/Card";
+import { useLang } from "@/app/providers/LanguageProvider";
+import Link from "next/link";
 export default function InsurancePage() {
+  const { lang } = useLang();
+  const isBn = lang==="bn";
   return (
-    <main className="mx-auto max-w-[1400px] px-6 sm:px-8 lg:px-12 py-8">
-      <h1 className="text-2xl font-bold text-[#0C2340]">Insurance — Licensed Partners</h1>
-      <p className="mt-2 text-sm text-[#64748B]">Full terms governed solely by insurer. xPay facilitates purchase only. Policy ACTIVE only after partner confirmation.</p>
-      <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Disclaimer: coverage not guaranteed by xPay. See partner license_source_url.</div>
-    </main>
+    <div className="min-h-screen bg-[var(--xpay-bg-subtle)]">
+      <TopNav />
+      <main className="mx-auto max-w-[1400px] px-6 sm:px-8 lg:px-12 py-8">
+        <h1 className="text-2xl font-bold text-[var(--xpay-ink)]">{isBn ? "বীমা — লাইসেন্সপ্রাপ্ত পার্টনার" : "Insurance — Licensed Partners"}</h1>
+        <p className="mt-2 text-sm text-[var(--xpay-text-muted)]">{isBn ? "শুধু লাইসেন্সপ্রাপ্ত পার্টনার।" : "Licensed partners only. Full terms governed solely by insurer."}</p>
+        <Card className="mt-6 p-6">
+          <p className="text-sm text-[var(--xpay-ink)]">Product catalog — see API /api/insurance/*</p>
+          <Link href="/dashboard" className="mt-4 inline-flex rounded-full bg-[var(--xpay-primary)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--xpay-primary-hover)]">View products</Link>
+        </Card>
+      </main>
+    </div>
   );
 }
