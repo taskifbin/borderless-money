@@ -97,6 +97,15 @@ When generating or modifying code for this repository, you MUST adhere to the fo
 
 Additional `xpay-fraud-mcp` on `:8004` (`backend/app/mcp/fraud_server.py`) exposes 2 tools (`get_flag_reason`, `list_open_flags_for_reviewer`) for auditable review queue — separate from the canonical 11.
 
+## 6.1 n8n Workflow Automation
+
+- Optional self-hosted n8n workflow export: `automation/n8n/workflows/xpay-fx-ingestion.json`.
+- n8n can trigger one run of the existing multi-source FX pipeline through `POST /api/automation/fx-ingestion`.
+- The endpoint requires the separate `XPAY_N8N_TOKEN` secret in `X-XPay-Automation-Token`; it fails closed when the secret is unset and does not expose transfer or settlement capabilities.
+- Both the built-in scheduler and n8n call the same `data_platform.ingest_fx_once()` implementation. Set `XPAY_FX_SCHEDULER_ENABLED=false` when n8n owns the 15-minute schedule to avoid duplicate FX cycles; one-time regulatory corpus indexing still runs at backend startup. The built-in scheduler remains enabled by default.
+- Do not commit real automation tokens or exported workflows containing secrets. See `docs/N8N_INTEGRATION.md` for setup and security instructions.
+
+
 ## 7. AI Agent & Prompting Guidelines
 *   **Deterministic First:** Always prefer the deterministic rule-based parser for intent extraction. The schema-validated LLM fallback is optional and must be off by default.
 *   **Explainability:** Every quote and recommendation must return a plain-language reasoning log (Intent -> Ranking -> Screening -> Execution).

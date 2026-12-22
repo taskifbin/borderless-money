@@ -48,6 +48,8 @@ services:
       - XPAY_QDRANT_URL=http://qdrant:6333
       - XPAY_DUCKDB_PATH=/var/lib/xpay/warehouse/xpay.duckdb
       - XPAY_PARQUET_PATH=/var/lib/xpay/lake/fx_observations.parquet
+      - XPAY_N8N_TOKEN=${XPAY_N8N_TOKEN:-}
+      - XPAY_FX_SCHEDULER_ENABLED=${XPAY_FX_SCHEDULER_ENABLED:-true}
       - DATABASE_URL=postgresql+asyncpg://postgres:postgres@db:5432/xpay
       - MCP_SERVER_URL=http://xpay-mcp-server:8001
       - CORRIDORS_MCP_URL=http://xpay-corridors-mcp:8002/mcp

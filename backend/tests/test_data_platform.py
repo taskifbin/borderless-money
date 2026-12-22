@@ -247,3 +247,34 @@ class TestDataPlatform(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestOneShotIngestion(unittest.TestCase):
+    def test_ingest_fx_once_uses_existing_cycle(self):
+        from unittest.mock import AsyncMock
+        primary = {
+            "uae_bd": {"ok": True, "rate_exact": "33.10000000"},
+            "ksa_bd": {"ok": False, "error": "unavailable"},
+        }
+        expected_cycle = {
+            "observations": 2,
+            "source_errors": [],
+            "stores": {"duckdb_parquet": {"status": "ok", "records": 2}},
+        }
+
+        async def run():
+            with patch.object(
+                fx, "refresh_public_fx_once", new=AsyncMock(return_value=primary)
+            ) as refresh:
+                with patch.object(
+                    data_platform, "ingest_fx_cycle", return_value=expected_cycle
+                ) as ingest:
+                    result = await data_platform.ingest_fx_once()
+                    refresh.assert_awaited_once()
+                    ingest.assert_called_once_with(primary)
+                    return result
+
+        result = asyncio.run(run())
+        self.assertEqual(result["corridors_attempted"], 2)
+        self.assertEqual(result["primary_rates_succeeded"], 1)
+        self.assertEqual(result["observations"], 2)
