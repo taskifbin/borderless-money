@@ -26,6 +26,7 @@ optional API-key enforcement (XPAY_API_KEY), structured errors, RBAC via JWT.
 Deterministic math: exact Decimal before DB persistence — DB is storage only.
 """
 import asyncio
+import logging
 import os
 import time
 import uuid
@@ -46,6 +47,7 @@ from app import auth as auth_module
 from app import config
 from app.agent import orchestrator
 from app.api.auth import router as auth_router
+from app.api.automation import router as automation_router
 from app.api.docs import router as docs_router
 from app.api.planning import router as planning_router
 from app.api.savings import router as savings_router
@@ -62,18 +64,37 @@ from app.services import corridor as corridor_cfg
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    fx_refresh_task = asyncio.create_task(
-        data_platform.run_scheduled_ingestion(),
-        name="xpay-data-ingestion",
-    )
+    scheduler_enabled = os.environ.get("XPAY_FX_SCHEDULER_ENABLED", "true").lower() in {
+        "1", "true", "yes", "on"
+    }
+    fx_refresh_task = None
+    regulatory_index_task = None
+    if scheduler_enabled:
+        fx_refresh_task = asyncio.create_task(
+            data_platform.run_scheduled_ingestion(),
+            name="xpay-data-ingestion",
+        )
+    else:
+        logging.getLogger(__name__).info(
+            "Built-in FX scheduler disabled; n8n may own periodic FX ingestion"
+        )
+        # Preserve the one-time regulatory corpus indexing normally performed
+        # by run_scheduled_ingestion(), even when n8n owns the FX schedule.
+        regulatory_index_task = asyncio.create_task(
+            asyncio.to_thread(data_platform.ingest_regulatory_corpus),
+            name="xpay-regulatory-indexing",
+        )
+
     try:
         yield
     finally:
-        fx_refresh_task.cancel()
-        try:
-            await fx_refresh_task
-        except asyncio.CancelledError:
-            pass
+        for task in (fx_refresh_task, regulatory_index_task):
+            if task is not None:
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
 
 
 app = FastAPI(
@@ -84,6 +105,7 @@ app = FastAPI(
 )
 # Live /docs module (YC pitch + whitepaper + dashboard) — PostgreSQL source of truth
 app.include_router(auth_router)
+app.include_router(automation_router)
 app.include_router(docs_router)
 app.include_router(planning_router)
 app.include_router(savings_router)

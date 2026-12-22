@@ -613,6 +613,23 @@ def status() -> dict:
     return connectors
 
 
+async def ingest_fx_once() -> dict:
+    """Run one multi-source FX ingestion cycle and persist its observations.
+
+    This is shared by the built-in scheduler and the authenticated n8n
+    automation endpoint so both paths execute exactly the same pipeline.
+    """
+    primary_results = await fx.refresh_public_fx_once()
+    cycle = await asyncio.to_thread(ingest_fx_cycle, primary_results)
+    return {
+        "corridors_attempted": len(primary_results),
+        "primary_rates_succeeded": sum(
+            1 for result in primary_results.values() if result.get("ok") is True
+        ),
+        **cycle,
+    }
+
+
 async def run_scheduled_ingestion(interval_seconds: int = fx.CACHE_TTL_SECONDS) -> None:
     if interval_seconds <= 0:
         raise ValueError("Ingestion interval must be positive")
@@ -622,7 +639,6 @@ async def run_scheduled_ingestion(interval_seconds: int = fx.CACHE_TTL_SECONDS) 
             corpus = await asyncio.to_thread(ingest_regulatory_corpus)
             logger.info("Regulatory data indexing complete: %s", corpus)
             corpus_ready = not bool(corpus.get("errors"))
-        primary = await fx.refresh_public_fx_once()
-        cycle = await asyncio.to_thread(ingest_fx_cycle, primary)
+        cycle = await ingest_fx_once()
         logger.info("FX data pipeline cycle complete: %s", cycle)
         await asyncio.sleep(interval_seconds)
